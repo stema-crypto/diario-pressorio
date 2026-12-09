@@ -1210,7 +1210,9 @@ function vDiario() {
 }
 $("#fab").addEventListener("click", () => editMisura(null));
 
+let confirmaDoppio = false;
 function editMisura(id) {
+  confirmaDoppio = false;
   const x = id ? misure.find((m) => m.id === id) : { date: new Date().toISOString().slice(0, 10), ora: new Date().toTimeString().slice(0, 5), sys: "", dia: "", freq: "", timing: "prima", meal: null };
   dialog(`<h2 style="margin-top:0">${id ? "Modifica" : "Nuova"} misurazione</h2>
     <div class="row2"><div class="field"><label>Data</label><input type="date" id="e_date" value="${x.date}"></div>
@@ -1226,6 +1228,8 @@ function editMisura(id) {
   $("#e_ok").onclick = () => {
     const n = { id: x.id || "m" + Date.now() + Math.random().toString(36).slice(2, 6), date: $("#e_date").value, ora: $("#e_ora").value, sys: +$("#e_sys").value, dia: +$("#e_dia").value, freq: +$("#e_freq").value || null, timing: segVal($("#e_t")), meal: segVal($("#e_m")), src: x.src || "manuale", foglio: x.foglio || null, riga: x.riga || null };
     if (!n.date || !n.ora || !(n.sys > 40 && n.sys < 300) || !(n.dia > 20 && n.dia < 200)) { toast("Controlla data, ora, massima e minima."); return; }
+    if (!id) { const sim = trovaSimile(n.date, n.ora, n.meal, n.sys, n.dia, new Set()); if (sim && !confirmaDoppio) { confirmaDoppio = true; toast(`C'è già una misura il ${fmtShort(sim.date)} alle ${sim.ora} (${sim.sys}/${sim.dia}). Premi di nuovo Salva per aggiungerla comunque.`); return; } }
+    confirmaDoppio = false;
     misure = misure.filter((m) => m.id !== n.id); misure.push(n); salvaMisure(); closeDialog(); render();
   };
   if (id) $("#e_del").onclick = async () => { if (await ask("Eliminare questa misurazione?", "Elimina")) { misure = misure.filter((m) => m.id !== id); salvaMisure(); render(); } };
@@ -1288,11 +1292,33 @@ function prepVerifica(res) {
   vai("verifica");
 }
 // righe già nel diario: stesso foglio e stessa riga, oppure stessa data e ora lette
+const minuti = (o) => { const m = String(o || "").match(/(\d{1,2}):(\d{2})/); return m ? +m[1] * 60 + +m[2] : null; };
+const fasciaDi = (meal, ora) => meal || (ora ? (ora < "11:00" ? "colazione" : ora < "16:00" ? "pranzo" : "cena") : null);
+// cerca nel diario una misura che sia la stessa: stesso giorno e stesso momento, con ora vicina o valori uguali
+function trovaSimile(date, ora, meal, sys, dia, escludi) {
+  if (!date) return null;
+  const t = minuti(ora), fa = fasciaDi(meal, ora);
+  let best = null, bd = Infinity;
+  for (const y of misure) {
+    if (y.date !== date || escludi.has(y.id)) continue;
+    const ty = minuti(y.ora), dt = t != null && ty != null ? Math.abs(t - ty) : null;
+    const stessoMomento = fa && fasciaDi(y.meal, y.ora) === fa;
+    const valoriUguali = sys && dia && Math.abs(+sys - y.sys) <= 5 && Math.abs(+dia - y.dia) <= 5;
+    const ok = (dt != null && dt <= 20) || (stessoMomento && ((dt != null && dt <= 90) || valoriUguali));
+    if (!ok) continue;
+    const score = (dt ?? 60) - (valoriUguali ? 30 : 0);
+    if (score < bd) { bd = score; best = y; }
+  }
+  return best;
+}
+// righe già nel diario: stesso foglio e stessa riga, oppure stessa misura inserita a mano o da un'altra foto
 function segnaGiaSalvate() {
-  const f = lettura.foglio;
+  const f = lettura.foglio, usati = new Set();
   for (const x of lettura.rows) {
-    let m = f ? misure.find((y) => String(y.foglio) === String(f) && y.riga === x.r + 1) : null;
-    if (!m) { const d = isoFromGM(x.date), o = normOra(x.ora); if (d && o && x.dateConf >= SOGLIA && x.oraConf >= SOGLIA) m = misure.find((y) => y.date === d && y.ora === o); }
+    let m = f ? misure.find((y) => String(y.foglio) === String(f) && y.riga === x.r + 1 && !usati.has(y.id)) : null;
+    x.giaTipo = m ? "foglio" : null;
+    if (!m) { m = trovaSimile(isoFromGM(x.date), normOra(x.ora), x.meal, x.sys, x.dia, usati); if (m) x.giaTipo = "simile"; }
+    if (m) usati.add(m.id);
     x.gia = m ? m.id : null; x.keep = !m;
   }
 }
@@ -1308,7 +1334,9 @@ function vVerifica() {
   lettura.rows.forEach((x, i) => {
     if (x.gia && !x.apri) {
       const m = misure.find((y) => y.id === x.gia);
-      h += `<div class="rv" style="padding:12px 14px"><div class="rvhead" style="margin:0"><span>Riga ${x.r + 1} · già nel diario${m ? `: ${fmtShort(m.date)} ${m.ora} · ${m.sys}/${m.dia}` : ""}</span><button onclick="lettura.rows[${i}].apri=true;lettura.rows[${i}].keep=true;render()">Rivedi</button></div></div>`;
+      const quale = m ? `${fmtShort(m.date)} ${m.ora} · ${m.sys}/${m.dia}${m.src === "manuale" ? " (inserita a mano)" : ""}` : "";
+      const letta = x.giaTipo === "simile" ? `<br><span style="font-size:13px">Sul foglio: ${esc(x.date)} ${esc(x.ora)} · ${esc(x.sys)}/${esc(x.dia)}</span>` : "";
+      h += `<div class="rv" style="padding:12px 14px"><div class="rvhead" style="margin:0;align-items:flex-start"><span>Riga ${x.r + 1} · già nel diario: ${quale}${letta}</span><button onclick="lettura.rows[${i}].apri=true;lettura.rows[${i}].keep=true;render()">Rivedi</button></div></div>`;
       return;
     }
     const d = (k) => (x[k + "Conf"] < SOGLIA ? "dubbio" : "");
@@ -1374,7 +1402,7 @@ async function salvaLettura() {
   let nuovi = 0, sost = 0;
   for (const { x, m } of ok) {
     let i = x.gia ? misure.findIndex((y) => y.id === x.gia) : -1;
-    if (i < 0) i = misure.findIndex((y) => y.date === m.date && y.ora === m.ora);
+    if (i < 0) { const sim = trovaSimile(m.date, m.ora, m.meal, m.sys, m.dia, new Set()); if (sim) i = misure.findIndex((y) => y.id === sim.id); }
     const rec = Object.assign({ id: "m" + Date.now() + Math.random().toString(36).slice(2, 6), src: "foto", foglio: lettura.foglio || null }, m);
     if (i >= 0) { rec.id = misure[i].id; misure[i] = rec; sost++; } else { misure.push(rec); nuovi++; }
   }
