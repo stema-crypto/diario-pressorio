@@ -57,7 +57,7 @@ h3{font-size:15px;margin:0 0 8px;color:var(--ink2);font-weight:600;text-transfor
 .rv{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:10px;margin-bottom:12px}
 .rv.off{opacity:.45}
 .rv .grid{display:grid;gap:8px;margin-top:8px}.rv .g2{grid-template-columns:1fr 1fr}.rv .g3{grid-template-columns:1fr 1fr 1fr}
-.rv .crop{width:100%;height:52px;object-fit:contain;border-radius:6px;display:block;background:#fff;margin-bottom:4px}
+.rv .crop{width:100%;height:52px;object-fit:contain;border-radius:6px;display:block;background:transparent;margin-bottom:4px}
 .rv .boxcrop{max-width:260px;height:auto;margin:10px auto 0}
 .rv label{font-size:11px;color:var(--ink2);display:block;text-align:center;margin-bottom:2px}
 .rv input{width:100%;font-size:19px;padding:9px 4px;text-align:center;border:1.5px solid var(--line);border-radius:9px;background:var(--bg);color:var(--ink);font-variant-numeric:tabular-nums}
@@ -121,9 +121,9 @@ ul.facts li{margin-bottom:6px}
 </style>
 </head>
 <body>
-<header><h1 id="htitle">Diario pressorio</h1><div class="sub" id="hsub"></div></header>
+<header><button id="hprof" onclick="sceltaProfilo()" style="all:unset;cursor:pointer;display:block"><h1 id="htitle">Diario pressorio</h1><div class="sub" id="hsub"></div></button></header>
 <main id="view"></main>
-<button class="fab" id="fab" aria-label="Aggiungi a mano">+</button>
+<button class="fab" id="fab" aria-label="Aggiungi a mano" style="width:auto;border-radius:28px;padding:0 20px;font-size:17px;font-weight:600">+ A mano</button>
 <nav>
   <button data-v="diario" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>Diario</button>
   <button data-v="scansiona"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3.2"/></svg>Leggi foglio</button>
@@ -740,6 +740,9 @@ ul.facts li{margin-bottom:6px}
       } else if (kind === "day") {
         const v = +s; if (s.length > 2 || v < 1 || v > 31 || (s.length === 2 && s[0] === "0" && false)) continue;
         valid.push({ v, s, lp: r.lp });
+      } else if (kind === "foglio") {
+        const v = +s; if (s[0] === "0" || v < 1 || v > 999) continue;
+        valid.push({ v, s, lp: r.lp });
       } else if (kind === "month") {
         const v = +s; if (s.length > 2 || v < 1 || v > 12) continue;
         valid.push({ v, s, lp: r.lp });
@@ -867,7 +870,15 @@ ul.facts li{margin-bottom:6px}
       });
     }
     LAST = { ink, lines };
-    return { rows, warped: best.img, CW, CH, S };
+    // numero del foglio (riquadro in alto a destra)
+    let foglio = { value: null, conf: 0 };
+    try {
+      const R = { x0: Math.round(175 * S + 4), x1: Math.round(196 * S - 4), y0: Math.round(41.5 * S + 4), y1: Math.round(51.5 * S - 4) };
+      const cell = crop(ink, R);
+      const seg = segmentCell(cell, "foglio");
+      if (!seg.empty) { const c = decodeUnits(cell, seg.units, seg.maxH, "foglio", [1, 2, 3]); if (c[0]) foglio = { value: c[0].v, conf: c[0].conf }; }
+    } catch (e) {}
+    return { rows, foglio, warped: best.img, CW, CH, S };
   }
 
   return { learnRow, addPersonal, setPersonal, alignTarget, setDebug: (v) => (DEBUG = v), readSheet, loadNet, G, S, CW, CH, _internal: { decodeUnits, findFiducials, warp, inkMap, segmentCell, classify, crop, cellRect, gridLines, toGray } };
@@ -877,13 +888,36 @@ ul.facts li{margin-bottom:6px}
 <script>
 "use strict";
 // ================= archivio =================
-const K = { misure: "dp.misure", imp: "dp.impostazioni", pers: "dp.grafia" };
 const mem = {};
 function load(k, def) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : def; } catch (e) { return k in mem ? mem[k] : def; } }
 function save(k, v) { mem[k] = v; try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { toast("Memoria del telefono non disponibile: i dati restano solo finché l'app è aperta."); } }
-let misure = load(K.misure, []);
-let imp = Object.assign({ nome: "", sysAlta: 140, diaAlta: 90, sysBassa: 90, diaBassa: 60, freqAlta: 100, freqBassa: 50 }, load(K.imp, {}));
-let grafia = load(K.pers, []);
+function drop(k) { delete mem[k]; try { localStorage.removeItem(k); } catch (e) {} }
+// profili: ognuno ha misurazioni, impostazioni e grafia proprie
+let profili = load("dp.profili", null);
+if (!profili) {
+  // migrazione dalla versione con un solo utente
+  const oldImp = load("dp.impostazioni", {});
+  profili = [{ id: "p1", nome: oldImp.nome || "Profilo 1" }];
+  save("dp.misure.p1", load("dp.misure", [])); save("dp.impostazioni.p1", oldImp); save("dp.grafia.p1", load("dp.grafia", []));
+  save("dp.profili", profili); save("dp.attivo", "p1");
+}
+let attivo = load("dp.attivo", profili[0].id);
+if (!profili.some((p) => p.id === attivo)) attivo = profili[0].id;
+const K = {};
+const IMP0 = { sysAlta: 140, diaAlta: 90, sysBassa: 90, diaBassa: 60, freqAlta: 100, freqBassa: 50 };
+let misure, imp, grafia;
+let worker = null, inline = null;
+function caricaProfilo(id) {
+  attivo = id; save("dp.attivo", id);
+  K.misure = "dp.misure." + id; K.imp = "dp.impostazioni." + id; K.pers = "dp.grafia." + id;
+  misure = load(K.misure, []);
+  imp = Object.assign({}, IMP0, load(K.imp, {}));
+  imp.nome = profili.find((p) => p.id === id).nome;
+  grafia = load(K.pers, []);
+  if (worker) worker.postMessage({ type: "personal", personal: grafia });
+  if (inline) inline.setPersonal(grafia);
+}
+caricaProfilo(attivo);
 const salvaMisure = () => { misure.sort((a, b) => (a.date + a.ora).localeCompare(b.date + b.ora)); save(K.misure, misure); };
 
 // ================= utilità =================
@@ -893,7 +927,14 @@ const MESI = ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ot
 const GIORNI = ["domenica", "lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato"];
 function fmtDay(iso) { const d = new Date(iso + "T12:00"); return `${GIORNI[d.getDay()]} ${d.getDate()} ${MESI[d.getMonth()]} ${d.getFullYear()}`; }
 function fmtShort(iso) { const d = new Date(iso + "T12:00"); return `${d.getDate()}/${d.getMonth() + 1}`; }
+function normGM(gm) {
+  const t = String(gm || "").trim().replace(/[.,\-\s]+/g, "/");
+  if (/^\d{4}$/.test(t)) return `${+t.slice(0, 2)}/${+t.slice(2)}`;
+  const m = t.match(/^(\d{1,2})\/(\d{1,2})/); return m ? `${+m[1]}/${+m[2]}` : t;
+}
+function fmtOraInput(v) { const n = normOra(v); return n ? n.replace(/^0(\d)/, "$1") : v; }
 function isoFromGM(gm) {
+  gm = normGM(gm);
   const m = String(gm || "").match(/^(\d{1,2})\s*\/\s*(\d{1,2})$/); if (!m) return null;
   const g = +m[1], me = +m[2]; if (g < 1 || g > 31 || me < 1 || me > 12) return null;
   const oggi = new Date(); let y = oggi.getFullYear();
@@ -947,7 +988,6 @@ self.onmessage = (ev) => {
     postMessage({ type: "learned", samples: out });
   }
 };`.replace(";DPCore.loadNet(self.W);", "");
-let worker = null;
 function getWorker() {
   if (worker) return worker;
   try {
@@ -957,7 +997,6 @@ function getWorker() {
   return worker;
 }
 // ripiego senza worker
-let inline = null;
 function getInline() { if (!inline) { inline = (new Function(coreSrc + "; return DPCore;"))(); inline.loadNet(weights); inline.setPersonal(grafia); } return inline; }
 
 function readImage(imgData) {
@@ -1003,7 +1042,7 @@ let vista = "diario";
 document.querySelectorAll("nav button").forEach((b) => b.addEventListener("click", () => vai(b.dataset.v)));
 function vai(v) { vista = v; document.querySelectorAll("nav button").forEach((b) => b.classList.toggle("on", b.dataset.v === v)); $("#fab").style.display = v === "diario" ? "" : "none"; render(); window.scrollTo(0, 0); }
 function render() {
-  $("#hsub").textContent = imp.nome ? "di " + imp.nome : "";
+  $("#hsub").textContent = (imp.nome ? imp.nome : "") + (profili.length > 1 ? "  ·  cambia profilo ▾" : "");
   ({ diario: vDiario, scansiona: vScansiona, verifica: vVerifica, analisi: vAnalisi, altro: vAltro })[vista]();
 }
 
@@ -1012,13 +1051,14 @@ function vDiario() {
   if (!misure.length) {
     $("#view").innerHTML = `<div class="card empty"><p style="font-size:19px;margin-top:0">Nessuna misurazione ancora.</p>
       <p>Fotografa un foglio del diario compilato oppure aggiungi una misurazione a mano.</p>
-      <button class="btn" onclick="vai('scansiona')">Leggi un foglio</button></div>`;
+      <button class="btn" onclick="vai('scansiona')">Leggi un foglio</button>
+      <button class="btn sec" onclick="editMisura(null)">Aggiungi a mano</button></div>`;
     return;
   }
   const byDay = {};
   for (const x of misure) (byDay[x.date] ||= []).push(x);
   const days = Object.keys(byDay).sort().reverse();
-  let h = "";
+  let h = `<p class="muted" style="margin:0 2px 4px">${misure.length} misurazioni${profili.length > 1 ? " di " + esc(imp.nome) : ""}. Tocca una riga per modificarla.</p>`;
   for (const d of days) {
     h += `<div class="day">${fmtDay(d)}</div>`;
     for (const x of byDay[d].sort((a, b) => a.ora.localeCompare(b.ora))) {
@@ -1047,7 +1087,7 @@ function editMisura(id) {
     ${id ? `<button class="btn sec" id="e_del">Elimina</button>` : ""}<button class="btn sec" onclick="closeDialog()">Annulla</button></div>`);
   segToggle($("#e_t")); segToggle($("#e_m"));
   $("#e_ok").onclick = () => {
-    const n = { id: x.id || "m" + Date.now() + Math.random().toString(36).slice(2, 6), date: $("#e_date").value, ora: $("#e_ora").value, sys: +$("#e_sys").value, dia: +$("#e_dia").value, freq: +$("#e_freq").value || null, timing: segVal($("#e_t")), meal: segVal($("#e_m")), src: x.src || "manuale", foglio: x.foglio || null };
+    const n = { id: x.id || "m" + Date.now() + Math.random().toString(36).slice(2, 6), date: $("#e_date").value, ora: $("#e_ora").value, sys: +$("#e_sys").value, dia: +$("#e_dia").value, freq: +$("#e_freq").value || null, timing: segVal($("#e_t")), meal: segVal($("#e_m")), src: x.src || "manuale", foglio: x.foglio || null, riga: x.riga || null };
     if (!n.date || !n.ora || !(n.sys > 40 && n.sys < 300) || !(n.dia > 20 && n.dia < 200)) { toast("Controlla data, ora, massima e minima."); return; }
     misure = misure.filter((m) => m.id !== n.id); misure.push(n); salvaMisure(); closeDialog(); render();
   };
@@ -1063,6 +1103,7 @@ function vScansiona() {
     <p class="muted" style="margin-top:0">Appoggia il foglio su un tavolo, possibilmente scuro, con buona luce e senza ombre. Inquadralo tutto: si devono vedere i <b>quattro quadrati neri</b> agli angoli.</p>
     <button class="btn" onclick="$('#fileCam').click()"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Fotografa il foglio</button>
     <button class="btn sec" onclick="$('#fileGal').click()">Scegli una foto già fatta</button>
+    <button class="btn sec" onclick="editMisura(null)">Scrivi una misurazione a mano</button>
   </div>
   <div class="card"><h3>Come funziona</h3>
     <p class="muted" style="margin:0">L'app legge i numeri sul telefono, senza inviarli a nessuno. Poi ti mostra ogni riga accanto alla foto: i valori in <span class="flag" style="margin:0">arancione</span> sono quelli di cui non è sicura. Ogni correzione le insegna la grafia, così col tempo sbaglia meno.</p>
@@ -1092,7 +1133,7 @@ function prepVerifica(res) {
   for (let i = 0; i < res.warped.length; i++) { const v = res.warped[i]; im.data[4 * i] = im.data[4 * i + 1] = im.data[4 * i + 2] = v; im.data[4 * i + 3] = 255; }
   ctx.putImageData(im, 0, 0);
   lettura = {
-    canvas, foglio: "",
+    canvas, foglio: res.foglio && res.foglio.value && res.foglio.conf > 0.3 ? String(res.foglio.value) : "", foglioLetto: !!(res.foglio && res.foglio.value),
     rows: res.rows.map((r) => ({
       r: r.row - 1, keep: true,
       date: r.date.value || "", dateConf: r.date.conf, ditto: !!r.date.ditto,
@@ -1103,21 +1144,39 @@ function prepVerifica(res) {
     })),
   };
   lettura.rows.forEach((x) => (x.orig = { date: x.date, ora: x.ora, sys: x.sys, dia: x.dia, freq: x.freq }));
+  segnaGiaSalvate();
   vai("verifica");
+}
+// righe già nel diario: stesso foglio e stessa riga, oppure stessa data e ora lette
+function segnaGiaSalvate() {
+  const f = lettura.foglio;
+  for (const x of lettura.rows) {
+    let m = f ? misure.find((y) => String(y.foglio) === String(f) && y.riga === x.r + 1) : null;
+    if (!m) { const d = isoFromGM(x.date), o = normOra(x.ora); if (d && o && x.dateConf >= SOGLIA && x.oraConf >= SOGLIA) m = misure.find((y) => y.date === d && y.ora === o); }
+    x.gia = m ? m.id : null; x.keep = !m;
+  }
 }
 function vVerifica() {
   if (!lettura) return vai("scansiona");
-  const dub = lettura.rows.reduce((s, x) => s + ["date", "ora", "sys", "dia", "freq"].filter((k) => x[k + "Conf"] < SOGLIA).length, 0);
+  const nuove = lettura.rows.filter((x) => !x.gia);
+  const nGia = lettura.rows.length - nuove.length;
+  const dub = nuove.reduce((s, x) => s + ["date", "ora", "sys", "dia", "freq"].filter((k) => x[k + "Conf"] < SOGLIA).length, 0);
   let h = `<div class="card"><h2 style="margin-top:0">Controlla i valori letti</h2>
-    <p class="muted" style="margin-top:0">Righe trovate: <b>${lettura.rows.length}</b>. Valori da controllare: <b>${dub}</b>, sono quelli in arancione. Confronta ogni riga con la foto e correggi se serve.</p>
-    <div class="field" style="margin:0"><label>Foglio n.</label><input inputmode="numeric" id="v_foglio" value="${esc(lettura.foglio)}" style="max-width:120px"></div></div>`;
+    <p class="muted" style="margin-top:0">Righe trovate: <b>${lettura.rows.length}</b>${nGia ? `, di cui <b>${nGia}</b> già nel diario` : ""}. Valori da controllare: <b>${dub}</b>, sono quelli in arancione. Confronta ogni riga con la foto e correggi se serve.</p>
+    <div class="field" style="margin:0"><label>Foglio n.${lettura.foglioLetto ? " (letto dalla foto, controllalo)" : ""}</label><input inputmode="numeric" id="v_foglio" value="${esc(lettura.foglio)}" style="max-width:120px"></div>
+    <p class="muted" style="margin:8px 0 0">Con il numero del foglio, quando lo rifotografi più avanti l'app riconosce le righe già salvate e ti fa controllare solo quelle nuove.</p></div>`;
   lettura.rows.forEach((x, i) => {
+    if (x.gia && !x.apri) {
+      const m = misure.find((y) => y.id === x.gia);
+      h += `<div class="rv" style="padding:12px 14px"><div class="rvhead" style="margin:0"><span>Riga ${x.r + 1} · già nel diario${m ? `: ${fmtShort(m.date)} ${m.ora} · ${m.sys}/${m.dia}` : ""}</span><button onclick="lettura.rows[${i}].apri=true;lettura.rows[${i}].keep=true;render()">Rivedi</button></div></div>`;
+      return;
+    }
     const d = (k) => (x[k + "Conf"] < SOGLIA ? "dubbio" : "");
     h += `<div class="rv ${x.keep ? "" : "off"}" id="rv${i}">
       <div class="rvhead"><span>Riga ${x.r + 1}${x.ditto ? " · data ripetuta (〃)" : ""}</span><button onclick="toggleRow(${i})">${x.keep ? "Escludi" : "Includi"}</button></div>
       <div class="grid g2">
-        <div><canvas class="crop" data-c="${i}:date"></canvas><label>Data g/m</label><input data-i="${i}" data-k="date" class="${d("date")}" value="${esc(x.date)}" inputmode="decimal" placeholder="gg/mm"></div>
-        <div><canvas class="crop" data-c="${i}:ora"></canvas><label>Ora</label><input data-i="${i}" data-k="ora" class="${d("ora")}" value="${esc(x.ora)}" inputmode="decimal" placeholder="hh:mm"></div>
+        <div><canvas class="crop" data-c="${i}:date"></canvas><label>Data g/m</label><input data-i="${i}" data-k="date" class="${d("date")}" value="${esc(x.date)}" inputmode="decimal" placeholder="es. 5.11"></div>
+        <div><canvas class="crop" data-c="${i}:ora"></canvas><label>Ora</label><input data-i="${i}" data-k="ora" class="${d("ora")}" value="${esc(x.ora)}" inputmode="numeric" placeholder="es. 1230"></div>
       </div>
       <div class="grid g3">
         <div><canvas class="crop" data-c="${i}:sys"></canvas><label>Massima</label><input data-i="${i}" data-k="sys" class="${d("sys")}" value="${esc(x.sys)}" inputmode="numeric"></div>
@@ -1138,14 +1197,21 @@ function vVerifica() {
     cv.width = sw; cv.height = sh;
     cv.getContext("2d").drawImage(lettura.canvas, R.x0 - pad, R.y0 - pad, sw, sh, 0, 0, sw, sh);
   });
-  $("#view").querySelectorAll("input[data-k]").forEach((inp) => inp.addEventListener("input", () => {
-    const x = lettura.rows[+inp.dataset.i]; x[inp.dataset.k] = inp.value.trim(); x[inp.dataset.k + "Conf"] = 1; inp.classList.remove("dubbio");
-  }));
+  $("#view").querySelectorAll("input[data-k]").forEach((inp) => {
+    inp.addEventListener("input", () => {
+      const x = lettura.rows[+inp.dataset.i]; x[inp.dataset.k] = inp.value.trim(); x[inp.dataset.k + "Conf"] = 1; inp.classList.remove("dubbio");
+    });
+    inp.addEventListener("blur", () => {
+      const k = inp.dataset.k, x = lettura.rows[+inp.dataset.i];
+      if (k === "ora") inp.value = x.ora = fmtOraInput(inp.value);
+      if (k === "date") inp.value = x.date = normGM(inp.value);
+    });
+  });
   $("#view").querySelectorAll(".seg[data-k]").forEach((el) => {
     segToggle(el);
     el.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => { const x = lettura.rows[+el.dataset.i]; x[el.dataset.k] = segVal(el); x[el.dataset.k + "Conf"] = 1; }));
   });
-  $("#v_foglio").addEventListener("input", (e) => (lettura.foglio = e.target.value));
+  $("#v_foglio").addEventListener("change", (e) => { lettura.foglio = e.target.value.trim(); lettura.rows.forEach((x) => (x.apri = false)); segnaGiaSalvate(); render(); });
   $("#v_save").addEventListener("click", salvaLettura);
 }
 function toggleRow(i) { lettura.rows[i].keep = !lettura.rows[i].keep; const el = $("#rv" + i); el.classList.toggle("off", !lettura.rows[i].keep); el.querySelector(".rvhead button").textContent = lettura.rows[i].keep ? "Escludi" : "Includi"; }
@@ -1156,8 +1222,9 @@ async function salvaLettura() {
     if (!x.keep) continue;
     const date = isoFromGM(x.date), ora = normOra(x.ora), sys = +x.sys, dia = +x.dia, freq = +x.freq || null;
     if (!date || !ora || !(sys > 40 && sys < 300) || !(dia > 20 && dia < 200) || sys <= dia) { bad.push(x.r + 1); continue; }
-    ok.push({ x, m: { date, ora, sys, dia, freq, timing: x.timing, meal: x.meal } });
+    ok.push({ x, m: { date, ora, sys, dia, freq, timing: x.timing, meal: x.meal, riga: x.r + 1 } });
   }
+  if (!ok.length) { toast("Nessuna riga nuova da salvare."); lettura = null; vai("diario"); return; }
   if (bad.length) { toast(`Controlla le righe ${bad.join(", ")}: manca un valore o non è valido. Oppure escludile.`); return; }
   // impara la grafia dai valori confermati
   $("#ov").dataset.lock = "1"; dialog(`<div class="spinner"></div><p style="text-align:center;margin:0">Salvo e imparo la grafia…</p>`);
@@ -1165,8 +1232,9 @@ async function salvaLettura() {
   grafia = grafia.concat(samples).slice(-3000); save(K.pers, grafia);
   if (worker) worker.postMessage({ type: "personal", personal: grafia }); else if (inline) inline.setPersonal(grafia);
   let nuovi = 0, sost = 0;
-  for (const { m } of ok) {
-    const i = misure.findIndex((y) => y.date === m.date && y.ora === m.ora);
+  for (const { x, m } of ok) {
+    let i = x.gia ? misure.findIndex((y) => y.id === x.gia) : -1;
+    if (i < 0) i = misure.findIndex((y) => y.date === m.date && y.ora === m.ora);
     const rec = Object.assign({ id: "m" + Date.now() + Math.random().toString(36).slice(2, 6), src: "foto", foglio: lettura.foglio || null }, m);
     if (i >= 0) { rec.id = misure[i].id; misure[i] = rec; sost++; } else { misure.push(rec); nuovi++; }
   }
@@ -1274,14 +1342,41 @@ function chart(el, D, series, soglie, unit) {
 }
 
 // ================= ALTRO =================
+function sceltaProfilo() {
+  dialog(`<h2 style="margin-top:0">Profili</h2><p class="muted" style="margin-top:0">Ogni profilo ha misurazioni, soglie e grafia imparata separate.</p>
+    ${profili.map((p) => `<button class="btn ${p.id === attivo ? "" : "sec"}" onclick="caricaProfilo('${p.id}');closeDialog();render()">${esc(p.nome)}${p.id === attivo ? " ✓" : ""}</button>`).join("")}
+    <div class="field" style="margin-top:16px"><label>Nuovo profilo</label><input id="np_nome" placeholder="Nome, es. Nonna Lina"></div>
+    <button class="btn sec" id="np_ok">Crea e usa questo profilo</button><button class="btn sec" onclick="closeDialog()">Chiudi</button>`);
+  $("#np_ok").onclick = () => {
+    const n = $("#np_nome").value.trim(); if (!n) return toast("Scrivi un nome.");
+    const id = "p" + Date.now().toString(36); profili.push({ id, nome: n }); save("dp.profili", profili);
+    caricaProfilo(id); closeDialog(); toast("Profilo creato: " + n); vai("diario");
+  };
+}
+async function eliminaProfilo() {
+  if (profili.length < 2) return toast("È l'unico profilo: crea prima un altro profilo, oppure svuota questo.");
+  if (!(await ask(`Eliminare il profilo «${imp.nome}» con le sue ${misure.length} misurazioni e la grafia imparata? Non si può annullare.`, "Elimina profilo"))) return;
+  const id = attivo; profili = profili.filter((p) => p.id !== id); save("dp.profili", profili);
+  drop("dp.misure." + id); drop("dp.impostazioni." + id); drop("dp.grafia." + id);
+  caricaProfilo(profili[0].id); vai("diario");
+}
+async function svuotaProfilo() {
+  if (!(await ask(`Cancellare tutte le ${misure.length} misurazioni di «${imp.nome}»? La grafia imparata resta. Non si può annullare.`, "Cancella misurazioni"))) return;
+  misure = []; salvaMisure(); vai("diario");
+}
 function vAltro() {
-  $("#view").innerHTML = `<div class="card"><h3>Bella copia e condivisione</h3>
+  $("#view").innerHTML = `<div class="card"><h3>Profilo attivo</h3>
+      <p style="margin:0 0 10px;font-size:19px;font-weight:650">${esc(imp.nome)}</p>
+      <button class="btn" onclick="sceltaProfilo()">Cambia o crea profilo (${profili.length})</button>
+      <button class="btn sec" onclick="svuotaProfilo()">Cancella le misurazioni di questo profilo</button>
+      <button class="btn sec" onclick="eliminaProfilo()">Elimina questo profilo</button></div>
+    <div class="card"><h3>Bella copia e condivisione</h3>
       <div class="field"><label>Periodo</label><select id="x_per"><option value="14">Ultimi 14 giorni</option><option value="30" selected>Ultimi 30 giorni</option><option value="90">Ultimi 3 mesi</option><option value="0">Tutto</option></select></div>
       ${IN_CLAUDE ? `<p class="notice">In questa anteprima stampa e download sono bloccati. Funzionano nella versione installata sul telefono.</p>` : ""}
       <button class="btn" onclick="bellaCopia()">Bella copia da stampare o PDF</button>
       <button class="btn sec" onclick="esportaCSV()">Esporta tabella (CSV)</button></div>
     <div class="card"><h3>Impostazioni</h3>
-      <div class="field"><label>Nome di chi misura</label><input id="s_nome" value="${esc(imp.nome)}"></div>
+      <div class="field"><label>Nome del profilo (compare sulla bella copia)</label><input id="s_nome" value="${esc(imp.nome)}"></div>
       <p class="muted" style="margin:0 0 8px">Soglie per evidenziare i valori, da concordare con il medico.</p>
       <div class="row2"><div class="field"><label>Massima alta da</label><input inputmode="numeric" id="s_sysAlta" value="${imp.sysAlta}"></div><div class="field"><label>Minima alta da</label><input inputmode="numeric" id="s_diaAlta" value="${imp.diaAlta}"></div></div>
       <div class="row2"><div class="field"><label>Massima bassa fino a</label><input inputmode="numeric" id="s_sysBassa" value="${imp.sysBassa}"></div><div class="field"><label>Minima bassa fino a</label><input inputmode="numeric" id="s_diaBassa" value="${imp.diaBassa}"></div></div>
@@ -1295,7 +1390,7 @@ function vAltro() {
     <p class="muted" style="text-align:center">Diario pressorio · modulo DP-2S v3</p>`;
 }
 function salvaImp() {
-  imp.nome = $("#s_nome").value.trim();
+  const nn = $("#s_nome").value.trim(); if (nn) { imp.nome = nn; profili.find((p) => p.id === attivo).nome = nn; save("dp.profili", profili); }
   for (const k of ["sysAlta", "diaAlta", "sysBassa", "diaBassa", "freqAlta", "freqBassa"]) { const v = +$("#s_" + k).value; if (v > 0) imp[k] = v; }
   save(K.imp, imp); toast("Impostazioni salvate"); render();
 }
@@ -1321,12 +1416,12 @@ function esportaCSV() {
   const csv = "Data;Ora;Massima;Minima;Frequenza;Prima/Dopo;Pasto\n" + D.map((x) => [x.date.split("-").reverse().join("/"), x.ora, x.sys, x.dia, x.freq || "", x.timing || "", x.meal || ""].join(";")).join("\n");
   download("diario-pressorio.csv", "﻿" + csv, "text/csv");
 }
-function backup() { download(`diario-pressorio-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify({ v: 1, misure, imp, grafia }), "application/json"); }
+function backup() { download(`diario-pressorio-${(imp.nome || "profilo").replace(/[^\w]+/g, "-")}-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify({ v: 1, misure, imp, grafia }), "application/json"); }
 $("#fileBak").addEventListener("change", async (e) => {
   const f = e.target.files[0]; e.target.value = ""; if (!f) return;
   try { const j = JSON.parse(await f.text()); if (!Array.isArray(j.misure)) throw 0;
-    if (!(await ask(`Ripristinare ${j.misure.length} misurazioni? Quelle attuali verranno sostituite.`, "Ripristina"))) return;
-    misure = j.misure; salvaMisure(); if (j.imp) { imp = Object.assign(imp, j.imp); save(K.imp, imp); } if (j.grafia) { grafia = j.grafia; save(K.pers, grafia); if (worker) worker.postMessage({ type: "personal", personal: grafia }); }
+    if (!(await ask(`Ripristinare ${j.misure.length} misurazioni nel profilo «${imp.nome}»? Quelle attuali di questo profilo verranno sostituite.`, "Ripristina"))) return;
+    misure = j.misure; salvaMisure(); if (j.imp) { const nome = imp.nome; imp = Object.assign(imp, j.imp, { nome }); save(K.imp, imp); } if (j.grafia) { grafia = j.grafia; save(K.pers, grafia); if (worker) worker.postMessage({ type: "personal", personal: grafia }); }
     toast("Backup ripristinato"); vai("diario");
   } catch (err) { toast("File di backup non valido."); }
 });
