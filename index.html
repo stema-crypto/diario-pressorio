@@ -943,7 +943,13 @@ function isoFromGM(gm) {
 }
 function normOra(o) { const m = String(o || "").replace(/[.,]/g, ":").match(/^(\d{1,2}):?(\d{2})$/); if (!m || +m[1] > 23 || +m[2] > 59) return null; return `${String(+m[1]).padStart(2, "0")}:${m[2]}`; }
 const PASTI = { colazione: "Colazione", pranzo: "Pranzo", cena: "Cena" };
-function momento(x) { return [x.timing ? (x.timing === "prima" ? "prima" : "dopo") : "", x.meal ? PASTI[x.meal].toLowerCase() : ""].filter(Boolean).join(" ") || "—"; }
+const ART = { colazione: ["della colazione", "la colazione"], pranzo: ["del pranzo", "il pranzo"], cena: ["della cena", "la cena"] };
+function momento(x) {
+  if (x.meal && x.timing) return x.timing === "prima" ? "prima " + ART[x.meal][0] : "dopo " + ART[x.meal][1];
+  if (x.meal) return PASTI[x.meal].toLowerCase();
+  if (x.timing) return x.timing === "prima" ? "prima del pasto" : "dopo il pasto";
+  return "—";
+}
 function fuori(x) {
   const f = [];
   if (x.sys >= imp.sysAlta || x.dia >= imp.diaAlta) f.push("alta");
@@ -1372,8 +1378,9 @@ function vAltro() {
       <button class="btn sec" onclick="eliminaProfilo()">Elimina questo profilo</button></div>
     <div class="card"><h3>Bella copia e condivisione</h3>
       <div class="field"><label>Periodo</label><select id="x_per"><option value="14">Ultimi 14 giorni</option><option value="30" selected>Ultimi 30 giorni</option><option value="90">Ultimi 3 mesi</option><option value="0">Tutto</option></select></div>
-      ${IN_CLAUDE ? `<p class="notice">In questa anteprima stampa e download sono bloccati. Funzionano nella versione installata sul telefono.</p>` : ""}
-      <button class="btn" onclick="bellaCopia()">Bella copia da stampare o PDF</button>
+      ${IN_CLAUDE ? `<p class="notice">In questa anteprima condivisione, stampa e download sono bloccati. Funzionano nella versione installata sul telefono.</p>` : ""}
+      <button class="btn" onclick="condividiPDF()">Condividi PDF (WhatsApp, mail…)</button>
+      <button class="btn sec" onclick="bellaCopia()">Stampa</button>
       <button class="btn sec" onclick="esportaCSV()">Esporta tabella (CSV)</button></div>
     <div class="card"><h3>Impostazioni</h3>
       <div class="field"><label>Nome del profilo (compare sulla bella copia)</label><input id="s_nome" value="${esc(imp.nome)}"></div>
@@ -1399,6 +1406,89 @@ function periodoDati(gg) {
   const last = misure[misure.length - 1].date;
   const from = gg ? new Date(new Date(last + "T12:00") - (gg - 1) * 864e5).toISOString().slice(0, 10) : "0000";
   return misure.filter((x) => x.date >= from);
+}
+// ---- PDF minimo (Helvetica, A4), senza librerie: funziona anche offline ----
+function pdfDoc() {
+  const W = 595.28, H = 841.89, pages = []; let cur = null;
+  const enc = (t) => String(t).replace(/[\\()]/g, (c) => "\\" + c).replace(/[^\x20-\x7e]/g, (c) => {
+    const m = { "à": 224, "è": 232, "é": 233, "ì": 236, "ò": 242, "ù": 249, "À": 192, "È": 200, "–": 150, "—": 151, "’": 146, "·": 183, "°": 176 }[c];
+    return m ? "\\" + m.toString(8) : "?";
+  });
+  // larghezze Helvetica (1/1000) per i caratteri più comuni, il resto stimato
+  const wd = (t, size, bold) => { let w = 0; for (const c of String(t)) w += /[0-9]/.test(c) ? 556 : /[ il.,:;|'!]/.test(c) ? 260 : /[mwMW]/.test(c) ? 850 : /[A-Z]/.test(c) ? 680 : (bold ? 600 : 540); return (w * size) / 1000; };
+  const api = {
+    W, H,
+    page() { cur = []; pages.push(cur); },
+    text(x, y, t, size = 10, bold = false, align = "left") {
+      if (align === "right") x -= wd(t, size, bold);
+      if (align === "center") x -= wd(t, size, bold) / 2;
+      cur.push(`BT /${bold ? "F2" : "F1"} ${size} Tf ${x.toFixed(2)} ${(H - y).toFixed(2)} Td (${enc(t)}) Tj ET`);
+    },
+    line(x1, y1, x2, y2, w = 0.5, gray = 0.6) { cur.push(`${gray} G ${w} w ${x1.toFixed(2)} ${(H - y1).toFixed(2)} m ${x2.toFixed(2)} ${(H - y2).toFixed(2)} l S`); },
+    rect(x, y, w, h, gray) { cur.push(`${gray} g ${x.toFixed(2)} ${(H - y - h).toFixed(2)} ${w.toFixed(2)} ${h.toFixed(2)} re f 0 g`); },
+    blob() {
+      const objs = [];
+      const add = (o) => (objs.push(o), objs.length);
+      const cat = add(null), pagesId = add(null);
+      const f1 = add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>");
+      const f2 = add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>");
+      const kids = [];
+      for (const pg of pages) {
+        const body = pg.join("\n");
+        const c = add(`<< /Length ${body.length} >>\nstream\n${body}\nendstream`);
+        kids.push(add(`<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 ${f1} 0 R /F2 ${f2} 0 R >> >> /Contents ${c} 0 R >>`));
+      }
+      objs[cat - 1] = `<< /Type /Catalog /Pages ${pagesId} 0 R >>`;
+      objs[pagesId - 1] = `<< /Type /Pages /Kids [${kids.map((k) => k + " 0 R").join(" ")}] /Count ${kids.length} >>`;
+      let out = "%PDF-1.4\n", offs = [];
+      objs.forEach((o, i) => { offs.push(out.length); out += `${i + 1} 0 obj\n${o}\nendobj\n`; });
+      const x = out.length;
+      out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n` + offs.map((o) => String(o).padStart(10, "0") + " 00000 n \n").join("") + `trailer\n<< /Size ${objs.length + 1} /Root ${cat} 0 R >>\nstartxref\n${x}\n%%EOF`;
+      const bytes = new Uint8Array(out.length); for (let i = 0; i < out.length; i++) bytes[i] = out.charCodeAt(i) & 255;
+      return new Blob([bytes], { type: "application/pdf" });
+    },
+  };
+  return api;
+}
+function pdfBellaCopia(D) {
+  const P = pdfDoc(), M = 42, avg = (a) => Math.round(a.reduce((s, v) => s + v, 0) / a.length), fr = D.filter((x) => x.freq);
+  const cols = [[M, "Data", "left"], [M + 112, "Ora", "right"], [M + 180, "Massima", "right"], [M + 245, "Minima", "right"], [M + 320, "Frequenza", "right"], [M + 338, "Momento", "left"]];
+  const rowH = 17, perPage = 38, nPages = Math.max(1, Math.ceil(D.length / perPage));
+  const giorno = (iso) => { const d = new Date(iso + "T12:00"); return `${["dom", "lun", "mar", "mer", "gio", "ven", "sab"][d.getDay()]} ${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}`; };
+  for (let p = 0; p < nPages; p++) {
+    P.page(); let y = M + 6;
+    if (p === 0) {
+      P.text(M, y + 12, "Diario pressorio" + (imp.nome ? " di " + imp.nome : ""), 17, true); y += 30;
+      P.text(M, y, `Dal ${fmtDay(D[0].date)} al ${fmtDay(D[D.length - 1].date)}  ·  ${D.length} misurazioni`, 10); y += 14;
+      P.text(M, y, "Pressione in mmHg, frequenza cardiaca in battiti al minuto. In grassetto le righe fuori dalle soglie.", 9); y += 18;
+    }
+    P.rect(M - 4, y - 12, P.W - 2 * M + 8, rowH, 0.9);
+    cols.forEach(([x, t, a]) => P.text(x, y, t, 9.5, true, a)); y += rowH;
+    for (const x of D.slice(p * perPage, (p + 1) * perPage)) {
+      const b = fuori(x).length > 0;
+      P.text(cols[0][0], y, giorno(x.date), 10, b); P.text(cols[1][0], y, x.ora, 10, b, "right");
+      P.text(cols[2][0], y, x.sys, 10, b, "right"); P.text(cols[3][0], y, x.dia, 10, b, "right");
+      P.text(cols[4][0], y, x.freq || "", 10, b, "right"); P.text(cols[5][0], y, momento(x), 10, b);
+      P.line(M - 4, y + 5, P.W - M + 4, y + 5, 0.4, 0.8); y += rowH;
+    }
+    if (p === nPages - 1) {
+      y += 10;
+      P.text(M, y, `Medie del periodo: massima ${avg(D.map((x) => x.sys))}, minima ${avg(D.map((x) => x.dia))}${fr.length ? `, frequenza ${avg(fr.map((x) => x.freq))}` : ""}.`, 10.5, true); y += 15;
+      P.text(M, y, `Soglie usate: alta da ${imp.sysAlta}/${imp.diaAlta}, bassa fino a ${imp.sysBassa}/${imp.diaBassa}, battiti fuori da ${imp.freqBassa}–${imp.freqAlta}.`, 9);
+    }
+    P.text(P.W - M, P.H - 24, `Pagina ${p + 1} di ${nPages}`, 8, false, "right");
+  }
+  return P.blob();
+}
+async function condividiPDF() {
+  const D = periodoDati(+$("#x_per").value); if (!D.length) return toast("Nessuna misurazione nel periodo.");
+  const nome = `Diario pressorio ${imp.nome ? imp.nome + " " : ""}${fmtShort(D[0].date)}-${fmtShort(D[D.length - 1].date)}`.replace(/\//g, "-").replace(/[^\w\- ]+/g, "") + ".pdf";
+  const file = new File([pdfBellaCopia(D)], nome, { type: "application/pdf" });
+  try {
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: "Diario pressorio" }); return; }
+  } catch (e) { if (e && e.name === "AbortError") return; }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = nome; document.body.appendChild(a); a.click(); a.remove();
+  toast("PDF scaricato: lo trovi nei download.");
 }
 function bellaCopia() {
   const D = periodoDati(+$("#x_per").value); if (!D.length) return toast("Nessuna misurazione nel periodo.");
