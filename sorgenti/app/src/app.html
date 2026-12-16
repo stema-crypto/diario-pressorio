@@ -179,6 +179,9 @@ if (!profili.some((p) => p.id === attivo)) attivo = profili[0].id;
 const K = {};
 const IMP0 = { sysAlta: 140, diaAlta: 90, sysBassa: 90, diaBassa: 60, freqAlta: 100, freqBassa: 50 };
 let misure, imp, grafia;
+// i campioni di grafia valgono solo per la rete che li ha prodotti (n = identità della rete)
+const NET_ID = ((document.getElementById("weights") || {}).textContent || "").match(/"f2\.bias"\s*:\s*\{[^}]*"b64"\s*:\s*"([^"]+)"/)?.[1] || null;
+function grafiaValida(list) { return list.filter((s) => s.n ? s.n === NET_ID : false); }
 let worker = null, inline = null;
 function caricaProfilo(id) {
   attivo = id; save("dp.attivo", id);
@@ -187,6 +190,12 @@ function caricaProfilo(id) {
   imp = Object.assign({}, IMP0, load(K.imp, {}));
   imp.nome = profili.find((p) => p.id === id).nome;
   grafia = load(K.pers, []);
+  const valida = grafiaValida(grafia);
+  if (valida.length < grafia.length) {
+    // nuova rete di lettura: la grafia imparata con la rete precedente non serve più
+    grafia = valida; save(K.pers, grafia);
+    setTimeout(() => toast("Lettura migliorata: l'app reimpara la grafia dalle prossime correzioni."), 800);
+  }
   if (worker) worker.postMessage({ type: "personal", personal: grafia });
   if (inline) inline.setPersonal(grafia);
 }
@@ -876,7 +885,7 @@ $("#fileBak").addEventListener("change", async (e) => {
   const f = e.target.files[0]; e.target.value = ""; if (!f) return;
   try { const j = JSON.parse(await f.text()); if (!Array.isArray(j.misure)) throw 0;
     if (!(await ask(`Ripristinare ${j.misure.length} misurazioni nel profilo «${imp.nome}»? Quelle attuali di questo profilo verranno sostituite.`, "Ripristina"))) return;
-    misure = j.misure; salvaMisure(); if (j.imp) { const nome = imp.nome; imp = Object.assign(imp, j.imp, { nome }); save(K.imp, imp); } if (j.grafia) { grafia = j.grafia; save(K.pers, grafia); if (worker) worker.postMessage({ type: "personal", personal: grafia }); }
+    misure = j.misure; salvaMisure(); if (j.imp) { const nome = imp.nome; imp = Object.assign(imp, j.imp, { nome }); save(K.imp, imp); } if (j.grafia) { grafia = grafiaValida(j.grafia); save(K.pers, grafia); if (worker) worker.postMessage({ type: "personal", personal: grafia }); }
     toast("Backup ripristinato"); vai("diario");
   } catch (err) { toast("File di backup non valido."); }
 });

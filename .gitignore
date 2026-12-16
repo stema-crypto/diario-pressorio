@@ -7,3 +7,9 @@ __pycache__/
 # dati sanitari reali: mai nel repository
 *reale*
 *real_*
+# file generati da addestramento e test OCR
+sorgenti/ocr/mnist/
+sorgenti/ocr/net.pt
+sorgenti/ocr/personal.json
+sorgenti/ocr/debug_warp.png
+sorgenti/app/*.pdf

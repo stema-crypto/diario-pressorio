@@ -275,6 +275,7 @@
 
   // ---------- rete neurale cifre ----------
   let NET = null;
+  const NOT_DIGIT_W = 0.5; // peso della classe "non è una cifra" (0 = ignorata, 1 = piena)
   let DEBUG = false;
   let LAST = null;
   // dopo la verifica dell'utente: estrae le cifre della riga con i valori giusti
@@ -299,7 +300,7 @@
         if (a1) out.push(...a1); if (a2) out.push(...a2);
       }
     }
-    return out.map((x) => ({ e: x.e.map((v) => Math.round(v * 1000) / 1000), d: x.d }));
+    return out.map((x) => ({ e: x.e.map((v) => Math.round(v * 1000) / 1000), d: x.d, n: x.n }));
   }
   function f16(h) {
     const s = (h & 0x8000) >> 15, e = (h & 0x7c00) >> 10, f = h & 0x03ff;
@@ -313,7 +314,11 @@
     for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
     return u;
   }
+  // identità della rete: i campioni di grafia valgono solo per la rete che li ha prodotti
+  let NETID = null;
+  function netCompatible(s) { return s.n ? s.n === NETID : NET && NET["f2.bias"] && NET["f2.bias"].d.length === 10; }
   function loadNet(json) {
+    NETID = json["f2.bias"] ? json["f2.bias"].b64 : null;
     NET = {};
     for (const k in json) {
       const by = b64bytes(json[k].b64), n = by.length / 2, a = new Float32Array(n);
@@ -351,13 +356,21 @@
     const W1 = NET["f1.weight"].d, b1 = NET["f1.bias"].d, W2 = NET["f2.weight"].d, b2 = NET["f2.bias"].d;
     const hdn = new Float32Array(96);
     for (let i = 0; i < 96; i++) { let s = b1[i]; for (let j = 0; j < 432; j++) s += W1[i * 432 + j] * x[j]; hdn[i] = s > 0 ? s : 0; }
-    const lo = new Float32Array(10); let m = -Infinity;
-    for (let i = 0; i < 10; i++) { let s = b2[i]; for (let j = 0; j < 96; j++) s += W2[i * 96 + j] * hdn[j]; lo[i] = s; m = Math.max(m, s); }
-    let z = 0; for (let i = 0; i < 10; i++) { lo[i] = Math.exp(lo[i] - m); z += lo[i]; }
-    for (let i = 0; i < 10; i++) lo[i] /= z;
-    lo.emb = hdn;
-    if (PERSONAL.length >= 10) return mixPersonal(lo, hdn);
-    return lo;
+    // uscite: cifre 0-9 e, nelle reti nuove, la classe 10 "non è una cifra"
+    const NO = b2.length;
+    const lo = new Float32Array(NO); let m = -Infinity;
+    for (let i = 0; i < NO; i++) { let s = b2[i]; for (let j = 0; j < 96; j++) s += W2[i * 96 + j] * hdn[j]; lo[i] = s; m = Math.max(m, s); }
+    let z = 0; for (let i = 0; i < NO; i++) { lo[i] = Math.exp(lo[i] - m); z += lo[i]; }
+    for (let i = 0; i < NO; i++) lo[i] /= z;
+    // le probabilità delle cifre restano non normalizzate: un pezzo o due cifre attaccate
+    // hanno probabilità basse per tutte le cifre e la suddivisione viene scartata
+    const nd = NO > 10 ? lo[10] : 0, dsum = Math.max(1e-6, 1 - nd);
+    const p = new Float32Array(10);
+    for (let i = 0; i < 10; i++) p[i] = (lo[i] / dsum) * Math.pow(dsum, NOT_DIGIT_W);
+    p.notDigit = nd;
+    p.emb = hdn;
+    if (PERSONAL.length >= 10) return mixPersonal(p, hdn);
+    return p;
   }
 
   // ---------- campioni personali (la grafia di chi compila) ----------
@@ -372,14 +385,15 @@
     for (const x of k) kp[x.d] += Math.exp((x.s - 1) * 12);
     let z = 0; for (const v of kp) z += v;
     const top = k[0].s;
-    const wgt = Math.max(0, Math.min(0.75, (top - 0.6) * 2.5));
+    const wgt = Math.max(0, Math.min(0.75, (top - 0.5) * 2.5));
     const out = new Float32Array(10);
-    for (let i = 0; i < 10; i++) out[i] = (1 - wgt) * p[i] + wgt * kp[i] / z;
-    out.emb = emb;
+    const dg = 1 - (p.notDigit || 0);
+    for (let i = 0; i < 10; i++) out[i] = (1 - wgt) * p[i] + wgt * dg * kp[i] / z;
+    out.emb = emb; out.notDigit = p.notDigit;
     return out;
   }
-  function addPersonal(samples) { for (const s of samples) PERSONAL.push({ e: norm(s.e), d: s.d }); }
-  function setPersonal(list) { PERSONAL = list.map((s) => ({ e: norm(s.e), d: s.d })); }
+  function addPersonal(samples) { for (const s of samples) if (netCompatible(s)) PERSONAL.push({ e: norm(s.e), d: s.d }); }
+  function setPersonal(list) { PERSONAL = list.filter(netCompatible).map((s) => ({ e: norm(s.e), d: s.d })); }
 
   // ---------- estrazione cifre da una cella ----------
   function cellRect(lines, r, c, inset) {
@@ -400,12 +414,12 @@
     let mx = 0;
     for (const p of pixels) { const x = p % cell.w - bb.x0, y = ((p / cell.w) | 0) - bb.y0; const v = cell.a[p]; src[y * bw + x] = v; if (v > mx) mx = v; }
     // dilatazione leggera per avvicinare lo spessore a MNIST
-    const sc = 20 / Math.max(bw, bh);
-    const nw = Math.max(1, Math.round(bw * sc)), nh = Math.max(1, Math.round(bh * sc));
+    const sc = 20 / Math.max(bw, bh), scx = sc;
+    const nw = Math.max(1, Math.round(bw * scx)), nh = Math.max(1, Math.round(bh * sc));
     const small = new Float32Array(nw * nh);
     for (let y = 0; y < nh; y++) for (let x = 0; x < nw; x++) {
       // media dell'area sorgente
-      const sx0 = x / sc, sy0 = y / sc, sx1 = (x + 1) / sc, sy1 = (y + 1) / sc;
+      const sx0 = x / scx, sy0 = y / sc, sx1 = (x + 1) / scx, sy1 = (y + 1) / sc;
       let s = 0, n = 0, m = 0;
       for (let yy = Math.floor(sy0); yy < Math.ceil(sy1); yy++) for (let xx = Math.floor(sx0); xx < Math.ceil(sx1); xx++) {
         if (xx >= bw || yy >= bh) continue; const v = src[yy * bw + xx]; s += v; n++; if (v > m) m = v;
@@ -414,7 +428,8 @@
     }
     // normalizza intensità
     let smx = 0; for (const v of small) smx = Math.max(smx, v);
-    for (let i = 0; i < small.length; i++) small[i] = Math.min(1, small[i] / Math.max(0.05, smx) * 1.15);
+    // contrasto: il tratto pieno (da metà del massimo in su) diventa 1, come in MNIST
+    for (let i = 0; i < small.length; i++) small[i] = Math.max(0, Math.min(1, (small[i] / Math.max(0.05, smx) - 0.08) / 0.5));
     // spessore: dilatazione 3x3 se il tratto è sottile
     let on = 0; for (const v of small) if (v > 0.4) on++;
     const thinRatio = on / (nw * nh);
@@ -494,6 +509,11 @@
     const maxH = Math.max(...comps.map((c) => c.h));
     if (maxH < 0.28 * h) return { units: [], empty: true, noise: true };
     comps = comps.filter((c) => c.h >= 0.35 * maxH);
+    // nell'ora i separatori (":", ",", ".") sono segni piccoli: via, così 20,00 si legge come 20:00
+    if (kind === "ora") {
+      const maxA = Math.max(...comps.map((c) => c.area));
+      comps = comps.filter((c) => !(c.h < 0.6 * maxH && c.w < 0.45 * maxH && c.area < 0.25 * maxA));
+    }
     comps.sort((p, q) => p.cx - q.cx);
     // unità: componenti, con quelli larghi spezzati nei minimi della proiezione
     const units = [];
@@ -501,22 +521,34 @@
       if (c.w <= 0.85 * maxH) { units.push(c); continue; }
       const prof = new Float32Array(c.w);
       for (const p of c.px) prof[(p % w) - c.x0]++;
-      const nmax = Math.min(3, Math.ceil(c.w / (0.45 * maxH)));
-      const minima = [];
-      for (let x = 2; x < c.w - 2; x++) if (prof[x] <= prof[x - 1] && prof[x] <= prof[x + 1] && prof[x] <= prof[x - 2] && prof[x] <= prof[x + 2]) minima.push(x);
-      minima.sort((p, q) => prof[p] - prof[q]);
+      const nmax = Math.min(4, Math.ceil(c.w / (0.4 * maxH)));
+      // massa cumulata: un taglio deve lasciare abbastanza inchiostro da entrambe le parti
+      // (evita di tagliare il trattino d'attacco dell'1 o la coda di una cifra)
+      const cum = new Float32Array(c.w + 1);
+      for (let x = 0; x < c.w; x++) cum[x + 1] = cum[x] + prof[x];
+      const peakL = new Float32Array(c.w), peakR = new Float32Array(c.w);
+      for (let x = 0; x < c.w; x++) peakL[x] = Math.max(x ? peakL[x - 1] : 0, prof[x]);
+      for (let x = c.w - 1; x >= 0; x--) peakR[x] = Math.max(x < c.w - 1 ? peakR[x + 1] : 0, prof[x]);
+      const cand = [];
+      for (let x = 2; x < c.w - 2; x++) {
+        if (!(prof[x] <= prof[x - 1] && prof[x] <= prof[x + 1] && prof[x] <= prof[x - 2] && prof[x] <= prof[x + 2])) continue;
+        if (x < 0.25 * maxH || c.w - x < 0.25 * maxH) continue;
+        if (cum[x] < 0.12 * c.area || c.area - cum[x] < 0.12 * c.area) continue;
+        // profondità della valle rispetto ai picchi a sinistra e a destra
+        cand.push({ x, s: prof[x] / Math.max(1, Math.min(peakL[x], peakR[x])) });
+      }
+      cand.sort((p, q) => p.s - q.s);
       const cuts = [];
-      for (const m of minima) {
+      for (const m of cand) {
         if (cuts.length >= nmax - 1) break;
-        if (m < 0.2 * maxH || c.w - m < 0.2 * maxH) continue;
-        if (cuts.every((k) => Math.abs(k - m) > 0.25 * maxH)) cuts.push(m);
+        if (m.s > 0.85) break;
+        if (cuts.every((k) => Math.abs(k - m.x) > 0.28 * maxH)) cuts.push(m.x);
       }
       cuts.sort((p, q) => p - q);
       const bounds = [0, ...cuts, c.w];
       for (let k = 0; k < bounds.length - 1; k++) {
         const px = c.px.filter((p) => { const x = (p % w) - c.x0; return x >= bounds[k] && x < bounds[k + 1]; });
-        if (px.length > 0.12 * c.area && bounds[k + 1] - bounds[k] >= 0.22 * maxH) units.push(unitFrom(px, w));
-        else if (px.length && units.length) { const u = units[units.length - 1]; if (u.x1 >= c.x0 - 1) units[units.length - 1] = unitFrom(u.px.concat(px), w); }
+        if (px.length) units.push(unitFrom(px, w));
       }
     }
     return { units, maxH, h, w };
@@ -564,7 +596,7 @@
     const m = list[0].lp; let z = 0;
     for (const x of list) { x.p = Math.exp(x.lp - m); z += x.p; }
     for (const x of list) x.conf = (x.p / z) * Math.min(1, Math.exp(x.lp / x.n) * 1.3);
-    return list.slice(0, 6);
+    return list.slice(0, 10);
   }
 
   function looksSlash(c, w) {
@@ -631,7 +663,7 @@
     };
     rec(0, []);
     if (!best) return null;
-    return best.parts.map((g, t) => ({ e: Array.from(g.emb), d: +target[t] }));
+    return best.parts.map((g, t) => ({ e: Array.from(g.emb), d: +target[t], n: NETID }));
   }
   function classifyRaw(img) { const saved = PERSONAL; PERSONAL = []; const p = classify(img); PERSONAL = saved; return { p, emb: p.emb }; }
 
@@ -678,6 +710,159 @@
   }
 
   // ---------- lettura completa ----------
+
+  // ---------- plausibilità (date in ordine, ora coerente col pasto, valori del foglio) ----------
+  const MDAYS = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  const lse = (a) => { const m = Math.max(...a); return m + Math.log(a.reduce((s, x) => s + Math.exp(x - m), 0)); };
+  // probabilità di passare da una data alla successiva: di solito stesso giorno o il giorno dopo
+  function dateTrans(a, b) {
+    let d = (b.m * 31 + b.d) - (a.m * 31 + a.d);
+    if (d < -200) d += 12 * 31; // dicembre -> gennaio
+    if (d === 0) return Math.log(0.45);
+    if (d === 1) return Math.log(0.4);
+    if (d >= 2 && d <= 3) return Math.log(0.05);
+    if (d >= 4 && d <= 10) return Math.log(0.01);
+    if (d > 10 && d <= 40) return Math.log(0.002);
+    return Math.log(0.0005); // indietro o salto lungo: possibile ma raro
+  }
+  const COPY_EM = -4;
+  function chooseDates(raw) {
+    // per ogni riga gli stati possibili; le righe con le virgolette o illeggibili ripetono la data di sopra
+    const st = raw.map((x) => {
+      const dt = x.dt;
+      if (!dt.day) return null;
+      const out = [];
+      const zd = lse(dt.day.map((c) => c.lp)), zm = lse(dt.month.map((c) => c.lp));
+      for (const a of dt.day) for (const b of dt.month) {
+        if (a.v > MDAYS[b.v - 1]) continue; // 31/11, 30/2…
+        out.push({ d: a.v, m: b.v, em: a.lp - zd + b.lp - zm, conf: Math.min(a.conf, b.conf) });
+      }
+      if (!out.length) return null;
+      out.sort((p, q) => q.em - p.em);
+      return out.slice(0, 15);
+    });
+    // Viterbi: stati delle righe lette; le altre passano la data invariata
+    let prev = null; // [{s, score, back}]
+    const trail = [];
+    raw.forEach((x, i) => {
+      const S = st[i];
+      if (!S) { trail.push(null); return; }
+      const cur = S.map((s) => {
+        let best = 0, bk = -1;
+        if (prev) { best = -Infinity; prev.forEach((p, j) => { const v = p.score + dateTrans(p.s, s); if (v > best) { best = v; bk = j; } }); }
+        return { s, score: best + s.em, back: bk };
+      });
+      // lettura sbagliata del tutto (virgolette non riconosciute, scarabocchio): stessa data della riga di sopra
+      if (prev) prev.forEach((p, j) => cur.push({ s: { d: p.s.d, m: p.s.m, em: COPY_EM, conf: 0.3, copy: true }, score: p.score + Math.log(0.45) + COPY_EM, back: j }));
+      trail.push(cur); prev = cur;
+    });
+    // all'indietro
+    const pick = new Array(raw.length).fill(null);
+    let k = -1;
+    for (let i = raw.length - 1; i >= 0; i--) {
+      if (!trail[i]) continue;
+      if (k < 0) { k = 0; trail[i].forEach((c, j) => { if (c.score > trail[i][k].score) k = j; }); }
+      pick[i] = trail[i][k].s; k = trail[i][k].back;
+    }
+    const out = [];
+    let prevDate = null, prevS = null;
+    raw.forEach((x, i) => {
+      const dt = x.dt, s = pick[i];
+      let date;
+      if (s) {
+        const top = st[i][0];
+        let conf = s.conf;
+        if (s.copy) conf = 0.3;
+        else if (s !== top) conf = 0.4; // scelta per coerenza con le righe vicine: da controllare
+        else if (prevS && dateTrans(prevS, s) < Math.log(0.04)) conf = Math.min(conf, 0.4); // fuori sequenza
+        date = { value: `${s.d}/${s.m}`, conf, rect: dt.rect };
+        prevS = s;
+      } else if (dt.ditto && prevDate) date = { value: prevDate, conf: 0.6, ditto: true, rect: dt.rect };
+      else if (prevDate) date = { value: prevDate, conf: 0.15, rect: dt.rect, guessed: true };
+      else date = { value: null, conf: 0, rect: dt.rect };
+      if (date.value) prevDate = date.value;
+      out.push(date);
+    });
+    return out;
+  }
+
+  // fasce orarie dei pasti (ore decimali)
+  const MEAL_H = { colazione: [5, 11], pranzo: [11, 15.5], cena: [17, 23.5] };
+  function timePrior(min, meal) {
+    const h = min / 60;
+    if (!meal || !MEAL_H[meal]) return h < 5 ? -1.5 : 0; // di notte si misura di rado
+    const [a, b] = MEAL_H[meal];
+    if (h >= a && h <= b) return 0;
+    const dist = h < a ? a - h : h - b;
+    return -1.5 - Math.min(5, dist * 0.8);
+  }
+  function chooseTime(res, meal, prevMin) {
+    if (res.empty || !res.cands || !res.cands.length) return null;
+    const list = [];
+    for (const c of res.cands) {
+      const [hh, mm] = c.v.split(":").map(Number);
+      const opts = [{ hh, lp: c.lp }];
+      // "8:00" con la cena vuol dire le 20:00
+      if (hh < 12 && (meal === "cena" || (meal === "pranzo" && hh <= 3))) opts.push({ hh: hh + 12, lp: c.lp - 0.1 });
+      for (const o of opts) {
+        const min = o.hh * 60 + mm;
+        let lp = o.lp + timePrior(min, meal);
+        if (prevMin != null && min < prevMin) lp -= 2; // nello stesso giorno l'ora cresce
+        list.push({ v: `${o.hh}:${String(mm).padStart(2, "0")}`, min, lp, conf: c.conf, base: c });
+      }
+    }
+    list.sort((a, b) => b.lp - a.lp);
+    const best = list[0];
+    let conf = best.conf;
+    if (best.base !== res.cands[0] || best.v !== res.cands[0].v) conf = Math.min(conf, 0.45); // cambiata dal contesto: da controllare
+    else if (timePrior(best.min, meal) < -1) conf = Math.min(conf, 0.45); // ora strana per il pasto segnato
+    return { v: best.v, min: best.min, conf, lp: best.lp };
+  }
+
+  // massima, minima e battiti: vincolo massima > minima + 5 e, debole, i valori abituali del foglio
+  const TOL = { sys: 30, dia: 20, freq: 25 };
+  // valori molto rari nella popolazione: possibili, ma servono cifre lette con sicurezza
+  const POP = {
+    sys: (v) => -Math.max(0, v - 180) / 20 - Math.max(0, 85 - v) / 15,
+    dia: (v) => -Math.max(0, v - 110) / 15 - Math.max(0, 45 - v) / 10,
+    freq: (v) => -Math.max(0, v - 130) / 20 - Math.max(0, 45 - v) / 10,
+  };
+  const MEDCONF = 0; // mediana su tutte le prime letture del foglio
+  function chooseNumbers(raw) {
+    const med = {};
+    for (const k of ["sys", "dia", "freq"]) {
+      const v = raw.map((x) => x[k].cands && x[k].cands[0]).filter((c) => c && c.conf >= MEDCONF).map((c) => c.v).sort((a, b) => a - b);
+      med[k] = v.length >= 4 ? v[v.length >> 1] : null;
+    }
+    const prior = (k, v) => (med[k] == null ? 0 : -Math.max(0, Math.abs(v - med[k]) - TOL[k]) / TOL[k]) + POP[k](v);
+    return raw.map((x) => {
+      const out = {};
+      const top = (k) => (x[k].cands || []);
+      const score = (k, c) => c.lp + prior(k, c.v);
+      // coppia massima/minima
+      const S = top("sys"), D = top("dia");
+      let bs = S[0], bd = D[0];
+      if (S.length && D.length) {
+        let bb = null;
+        for (const a of S) for (const b of D) {
+          if (a.v <= b.v + 5) continue;
+          const v = score("sys", a) + score("dia", b);
+          if (!bb || v > bb.v) bb = { a, b, v };
+        }
+        if (bb) { bs = bb.a; bd = bb.b; }
+      } else {
+        if (S.length) bs = S.slice().sort((p, q) => score("sys", q) - score("sys", p))[0];
+        if (D.length) bd = D.slice().sort((p, q) => score("dia", q) - score("dia", p))[0];
+      }
+      const F = top("freq");
+      const bf = F.length ? F.slice().sort((p, q) => score("freq", q) - score("freq", p))[0] : undefined;
+      // se il contesto ha cambiato la lettura, il campo va controllato
+      const mark = (c, k) => (c && c !== top(k)[0] ? { ...c, conf: Math.min(c.conf, 0.45) } : c);
+      out.sys = mark(bs, "sys"); out.dia = mark(bd, "dia"); out.freq = mark(bf, "freq");
+      return out;
+    });
+  }
+
   function readSheet(rgba, w, h) {
     const gray = toGray(rgba, w, h);
     const q = findFiducials(gray, w, h);
@@ -695,8 +880,8 @@
     if (best.hs < 0.3) return { error: "Il foglio non sembra il modulo del diario pressorio (versione 3)." };
     const ink = best.ink;
     const lines = gridLines(ink);
-    const rows = [];
-    let prevDate = null;
+    // primo passaggio: candidati di ogni cella
+    const raw = [];
     for (let r = 0; r < G.rows; r++) {
       const sys = readNumberCell(ink, lines, r, 2, "sys");
       const dia = readNumberCell(ink, lines, r, 3, "dia");
@@ -704,33 +889,32 @@
       if (sys.empty && dia.empty && freq.empty) continue;
       const ora = readNumberCell(ink, lines, r, 1, "ora");
       const dt = readDateCell(ink, lines, r);
-      // vincolo incrociato massima > minima
-      let bs = sys.cands[0], bd = dia.cands[0];
-      if (bs && bd && bs.v <= bd.v + 5) {
-        let bb = null;
-        for (const a of sys.cands) for (const b of dia.cands) if (a.v > b.v + 5) { const lp = a.lp + b.lp; if (!bb || lp > bb.lp) bb = { a, b, lp }; }
-        if (bb) { bs = { ...bb.a, conf: bb.a.conf * 0.7 }; bd = { ...bb.b, conf: bb.b.conf * 0.7 }; }
-      }
-      const field = (res, best) => res.empty ? { value: null, conf: 0.6, rect: res.rect } : best ? { value: best.v, conf: best.conf, alt: res.cands.slice(1, 3).map((x) => x.v), rect: res.rect } : { value: null, conf: 0, rect: res.rect, raw: res.raw };
-      let date;
-      if (dt.ditto && prevDate) date = { value: prevDate, conf: 0.6, ditto: true, rect: dt.rect };
-      else if (dt.day) {
-        const v = `${dt.day[0].v}/${dt.month[0].v}`;
-        date = { value: v, conf: Math.min(dt.day[0].conf, dt.month[0].conf), rect: dt.rect };
-      } else if (prevDate) date = { value: prevDate, conf: 0.15, rect: dt.rect, guessed: true };
-      else date = { value: null, conf: 0, rect: dt.rect };
-      if (date.value) prevDate = date.value;
       const timing = pickBox([checkScore(ink, lines, r, 5), checkScore(ink, lines, r, 6)], ["prima", "dopo"]);
       const meal = pickBox([7, 8, 9].map((c) => checkScore(ink, lines, r, c)), ["colazione", "pranzo", "cena"]);
+      raw.push({ r, sys, dia, freq, ora, dt, timing, meal });
+    }
+    // secondo passaggio: plausibilità sull'intero foglio
+    const dates = chooseDates(raw);
+    const nums = chooseNumbers(raw);
+    const field = (res, best) => res.empty ? { value: null, conf: 0.6, rect: res.rect } : best ? { value: best.v, conf: best.conf, alt: res.cands.filter((x) => x.v !== best.v).slice(0, 2).map((x) => x.v), rect: res.rect } : { value: null, conf: 0, rect: res.rect, raw: res.raw };
+    const rows = [];
+    let prevMin = null, prevDate = null;
+    raw.forEach((x, i) => {
+      const date = dates[i];
+      const sameDay = date.value && date.value === prevDate;
+      const ora = chooseTime(x.ora, x.meal.value, sameDay ? prevMin : null);
+      if (ora && ora.min != null) prevMin = ora.min;
+      prevDate = date.value;
+      const r = x.r;
       rows.push({
         row: r + 1,
-        date, ora: field(ora, ora.cands && ora.cands[0]),
-        sys: field(sys, bs), dia: field(dia, bd), freq: field(freq, freq.cands[0]),
-        timing, meal,
+        date, ora: field(x.ora, ora),
+        sys: field(x.sys, nums[i].sys), dia: field(x.dia, nums[i].dia), freq: field(x.freq, nums[i].freq),
+        timing: x.timing, meal: x.meal,
         rowRect: { x0: lines.vl[r][0], x1: lines.vl[r][10], y0: lines.hl[r][0], y1: lines.hl[r + 1][0] },
         boxRect: { x0: lines.vl[r][5], x1: lines.vl[r][10], y0: lines.hl[r][5], y1: lines.hl[r + 1][5] },
       });
-    }
+    });
     LAST = { ink, lines };
     // numero del foglio (riquadro in alto a destra)
     let foglio = { value: null, conf: 0 };
@@ -743,5 +927,5 @@
     return { rows, foglio, warped: best.img, CW, CH, S };
   }
 
-  return { learnRow, addPersonal, setPersonal, alignTarget, setDebug: (v) => (DEBUG = v), readSheet, loadNet, G, S, CW, CH, _internal: { decodeUnits, findFiducials, warp, inkMap, segmentCell, classify, crop, cellRect, gridLines, toGray } };
+  return { learnRow, addPersonal, setPersonal, alignTarget, setDebug: (v) => (DEBUG = v), readSheet, loadNet, G, S, CW, CH, _internal: { to28, unitFrom, decodeUnits, findFiducials, warp, inkMap, segmentCell, classify, crop, cellRect, gridLines, toGray } };
 });
