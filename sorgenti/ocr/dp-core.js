@@ -94,11 +94,32 @@
   }
 
   // ---------- quadrati d'angolo ----------
+  // soglia globale (Otsu); se non trova i quattro quadrati riprova con una soglia locale,
+  // utile quando un angolo del foglio è in ombra
   function findFiducials(gray, w, h) {
     const d = downscale(gray, w, h, 1000);
     const t = otsu(d.g);
     const mask = new Uint8Array(d.w * d.h);
     for (let i = 0; i < mask.length; i++) mask[i] = d.g[i] < t ? 1 : 0;
+    return fiducialsFromMask(d, mask) || fiducialsFromMask(d, localMask(d));
+  }
+  function localMask(d) {
+    const B = Math.max(8, Math.round(Math.max(d.w, d.h) * 0.04));
+    const bw = Math.ceil(d.w / B), bh = Math.ceil(d.h / B), blk = new Float32Array(bw * bh);
+    for (let by = 0; by < bh; by++) for (let bx = 0; bx < bw; bx++) {
+      const v = [];
+      for (let y = by * B; y < Math.min(d.h, (by + 1) * B); y++) for (let x = bx * B; x < Math.min(d.w, (bx + 1) * B); x++) v.push(d.g[y * d.w + x]);
+      v.sort((a, b) => a - b); blk[by * bw + bx] = v[Math.floor(v.length * 0.9)];
+    }
+    const mask = new Uint8Array(d.w * d.h);
+    for (let y = 0; y < d.h; y++) for (let x = 0; x < d.w; x++) {
+      const bx = Math.floor(x / B), by = Math.floor(y / B); let bg = 0;
+      for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const X = bx + i, Y = by + j; if (X >= 0 && Y >= 0 && X < bw && Y < bh) bg = Math.max(bg, blk[Y * bw + X]); }
+      mask[y * d.w + x] = d.g[y * d.w + x] < bg * 0.55 ? 1 : 0;
+    }
+    return mask;
+  }
+  function fiducialsFromMask(d, mask) {
     const comps = components(mask, d.w, d.h, false);
     const M = Math.max(d.w, d.h);
     const cands = [];
@@ -112,7 +133,7 @@
       for (let y = c.y0 - r; y <= c.y1 + r; y++) for (let x = c.x0 - r; x <= c.x1 + r; x++) {
         if (x < 0 || y < 0 || x >= d.w || y >= d.h) { n++; continue; }
         if (x >= c.x0 && x <= c.x1 && y >= c.y0 && y <= c.y1) continue;
-        n++; if (d.g[y * d.w + x] >= t) br++;
+        n++; if (!mask[y * d.w + x]) br++;
       }
       if (br / n < 0.8) continue;
       cands.push({ x: (c.cx + 0.5) * d.f, y: (c.cy + 0.5) * d.f, s: Math.sqrt(c.area) * d.f });
@@ -645,7 +666,7 @@
     return valid;
   }
 
-  function alignTarget(cell, units, maxH, target) {
+  function alignTarget(cell, units, maxH, target, withImg) {
     const k = units.length, n = target.length;
     if (!k || k > 9 || !n) return null;
     let best = null;
@@ -656,14 +677,14 @@
       if (parts.length >= n) return;
       for (let j = i + 1; j <= Math.min(k, i + 3); j++) {
         const px = [].concat(...units.slice(i, j).map((u) => u.px)); const u = unitFrom(px, cell.w);
-        const g = classifyRaw(to28(cell, px, u));
+        const im = to28(cell, px, u); const g = classifyRaw(im); if (withImg) g.img = im;
         g.pen = -Math.max(0, u.w / maxH - 0.95) * 6 - Math.max(0, 0.6 - u.h / maxH) * 6;
         parts.push(g); rec(j, parts); parts.pop();
       }
     };
     rec(0, []);
     if (!best) return null;
-    return best.parts.map((g, t) => ({ e: Array.from(g.emb), d: +target[t], n: NETID }));
+    return best.parts.map((g, t) => (withImg ? { e: Array.from(g.emb), d: +target[t], n: NETID, img: Array.from(g.img, (v) => Math.round(v * 255)) } : { e: Array.from(g.emb), d: +target[t], n: NETID }));
   }
   function classifyRaw(img) { const saved = PERSONAL; PERSONAL = []; const p = classify(img); PERSONAL = saved; return { p, emb: p.emb }; }
 
@@ -796,6 +817,8 @@
     const dist = h < a ? a - h : h - b;
     return -1.5 - Math.min(5, dist * 0.8);
   }
+  // i minuti scritti a mano sono quasi sempre tondi (00, 15, 30, 45), spesso multipli di 5
+  function minutePrior(mm) { return mm % 15 === 0 ? 0 : mm % 5 === 0 ? -0.7 : -2.2; }
   function chooseTime(res, meal, prevMin) {
     if (res.empty || !res.cands || !res.cands.length) return null;
     const list = [];
@@ -806,7 +829,7 @@
       if (hh < 12 && (meal === "cena" || (meal === "pranzo" && hh <= 3))) opts.push({ hh: hh + 12, lp: c.lp - 0.1 });
       for (const o of opts) {
         const min = o.hh * 60 + mm;
-        let lp = o.lp + timePrior(min, meal);
+        let lp = o.lp + timePrior(min, meal) + minutePrior(mm);
         if (prevMin != null && min < prevMin) lp -= 2; // nello stesso giorno l'ora cresce
         list.push({ v: `${o.hh}:${String(mm).padStart(2, "0")}`, min, lp, conf: c.conf, base: c });
       }

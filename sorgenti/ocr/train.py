@@ -40,6 +40,18 @@ Xte = torch.tensor(imgs(FILES[2]) / 255.0, dtype=torch.float32).unsqueeze(1)
 yte = torch.tensor(labs(FILES[3]), dtype=torch.long)
 NOT_DIGIT = 10
 
+# cifre manoscritte reali (facoltative): EXTRA=file1.json,file2.json, ciascuno [{d, img: 784 valori 0-255}],
+# già normalizzate come to28(). Ripetute EXTRA_REP volte per pesare di più rispetto a MNIST.
+# Questi file non stanno nel repository (vengono da fogli veri).
+EXTRA = [f for f in os.environ.get("EXTRA", "").split(",") if f]
+if EXTRA:
+    ex = [x for f in EXTRA for x in json.load(open(f)) if sum(v > 100 for v in x["img"]) >= 25]
+    rep = int(os.environ.get("EXTRA_REP", 20))
+    Xr = torch.tensor(np.array([x["img"] for x in ex], np.float32).reshape(-1, 1, 28, 28) / 255.0)
+    yr = torch.tensor([x["d"] for x in ex], dtype=torch.long)
+    Xtr = torch.cat([Xtr] + [Xr] * rep); ytr = torch.cat([ytr] + [yr] * rep)
+    print("cifre reali:", len(ex), "x", rep, flush=True)
+
 
 class Net(nn.Module):
     def __init__(s):
@@ -233,10 +245,11 @@ if __name__ == "__main__":
             rej = (pv[~dm] == 10).float().mean().item()
         print(ep, round(loss.item(), 3), "val", round(acc, 4), "cifre", round(accd, 4), "non-cifre riconosciute", round(rej, 4), flush=True)
 
-    torch.save(net.state_dict(), os.path.join(HERE, "net.pt"))
+    OUT = os.environ.get("OUT", HERE)
+    torch.save(net.state_dict(), os.path.join(OUT, "net.pt"))
     out = {}
     for k, v in net.state_dict().items():
         a = v.detach().numpy().astype(np.float16)
         out[k] = {"shape": list(a.shape), "b64": base64.b64encode(a.tobytes()).decode()}
-    json.dump(out, open(os.path.join(HERE, "weights.json"), "w"))
+    json.dump(out, open(os.path.join(OUT, "weights.json"), "w"))
     print("salvato")
