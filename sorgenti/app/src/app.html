@@ -1,0 +1,889 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f3b4d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Diario pressione">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Diario pressorio</title>
+<meta name="claude:search" content="App per il diario della pressione: fotografi il modulo cartaceo compilato a mano e l'app legge data, ora, massima, minima e battiti, poi li fai controllare e correggere. Tiene lo storico sul telefono, mostra grafici, medie e valori fuori soglia, e prepara una bella copia da stampare. Simile a un diario pressorio o a un registro della pressione arteriosa.">
+<style>
+:root{
+  --bg:#f4f2ee; --card:#ffffff; --ink:#191919; --ink2:#5f5f5f; --line:#e2dfd8;
+  --accent:#1f3b4d; --accent2:#2d5a73; --warn:#b85c00; --warnbg:#fff1df; --ok:#2e7d4f;
+  --series-1:#257de0; --series-2:#f47230; --series-3:#00b894;
+  --r:14px;
+}
+@media (prefers-color-scheme: dark){
+  :root{ --bg:#141414; --card:#1f1f1f; --ink:#efefef; --ink2:#a5a5a5; --line:#333;
+    --accent:#9cc3d9; --accent2:#7fb0cc; --warn:#ffb25e; --warnbg:#3a2a16; --ok:#6fcf97;
+    --series-1:#338ced; --series-2:#e76624; --series-3:#00a888; }
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
+header{position:sticky;top:0;z-index:5;background:var(--accent);color:#fff;padding:calc(env(safe-area-inset-top) + 12px) 18px 12px}
+@media (prefers-color-scheme: dark){header{background:#1d2c35}}
+header h1{margin:0;font-size:20px;font-weight:650;letter-spacing:.2px}
+header .sub{font-size:13px;opacity:.8}
+main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:760px;margin:0 auto}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:6}
+nav button{flex:1;border:0;background:none;color:var(--ink2);font-size:13px;padding:9px 0 10px;display:flex;flex-direction:column;align-items:center;gap:2px}
+nav button svg{width:24px;height:24px}
+nav button.on{color:var(--accent);font-weight:600}
+.card{background:var(--card);border-radius:var(--r);padding:16px;margin-bottom:12px;border:1px solid var(--line)}
+h2{font-size:18px;margin:4px 2px 10px}
+h3{font-size:15px;margin:0 0 8px;color:var(--ink2);font-weight:600;text-transform:uppercase;letter-spacing:.4px}
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;border:0;border-radius:12px;padding:15px 16px;font-size:17px;font-weight:600;background:var(--accent);color:#fff;cursor:pointer}
+@media (prefers-color-scheme: dark){.btn{color:#111}}
+.btn.sec{background:transparent;color:var(--accent);border:1.5px solid var(--accent)}
+.btn.small{width:auto;padding:9px 14px;font-size:15px}
+.btn+.btn{margin-top:10px}
+.muted{color:var(--ink2);font-size:14px}
+.empty{text-align:center;padding:36px 16px;color:var(--ink2)}
+.day{margin:14px 2px 6px;font-weight:650;font-size:15px;color:var(--ink2)}
+.meas{display:flex;align-items:center;gap:10px;padding:12px 14px;background:var(--card);border:1px solid var(--line);border-radius:12px;margin-bottom:6px}
+.meas .t{width:52px;color:var(--ink2);font-size:15px}
+.meas .v{font-size:21px;font-weight:650;font-variant-numeric:tabular-nums}
+.meas .v small{font-size:14px;font-weight:500;color:var(--ink2)}
+.meas .m{flex:1;font-size:14px;color:var(--ink2)}
+.meas .f{font-variant-numeric:tabular-nums;color:var(--ink2);font-size:15px}
+.flag{display:inline-block;font-size:12px;font-weight:650;padding:2px 7px;border-radius:20px;background:var(--warnbg);color:var(--warn);margin-left:4px}
+.fab{position:fixed;right:18px;bottom:calc(78px + env(safe-area-inset-bottom));width:56px;height:56px;border-radius:50%;border:0;background:var(--accent);color:#fff;font-size:30px;box-shadow:0 4px 14px rgba(0,0,0,.25);z-index:4}
+@media (prefers-color-scheme: dark){.fab{color:#111}}
+/* verifica */
+.rv{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:10px;margin-bottom:12px}
+.rv.off{opacity:.45}
+.rv .grid{display:grid;gap:8px;margin-top:8px}.rv .g2{grid-template-columns:1fr 1fr}.rv .g3{grid-template-columns:1fr 1fr 1fr}
+.rv .crop{width:100%;height:52px;object-fit:contain;border-radius:6px;display:block;background:transparent;margin-bottom:4px}
+.rv .boxcrop{max-width:260px;height:auto;margin:10px auto 0}
+.rv label{font-size:11px;color:var(--ink2);display:block;text-align:center;margin-bottom:2px}
+.rv input{width:100%;font-size:19px;padding:9px 4px;text-align:center;border:1.5px solid var(--line);border-radius:9px;background:var(--bg);color:var(--ink);font-variant-numeric:tabular-nums}
+.rv input.dubbio{border-color:var(--warn);background:var(--warnbg)}
+.seg{display:flex;gap:4px;margin-top:8px;flex-wrap:wrap}
+.seg button{flex:1;min-width:0;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);border-radius:9px;padding:9px 2px;font-size:14px}
+.seg button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+@media (prefers-color-scheme: dark){.seg button.on{color:#111}}
+.seg.dubbio button{border-color:var(--warn)}
+.rvhead{display:flex;justify-content:space-between;align-items:center;font-size:14px;color:var(--ink2);margin-bottom:6px}
+.rvhead button{border:0;background:none;color:var(--ink2);font-size:14px;text-decoration:underline}
+.sticky-save{position:sticky;bottom:calc(70px + env(safe-area-inset-bottom));padding-top:6px}
+.notice{background:var(--warnbg);color:var(--warn);border-radius:12px;padding:12px 14px;font-size:15px;margin-bottom:12px}
+/* analisi */
+.chips{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}
+.chips button{border:1.5px solid var(--line);background:var(--card);color:var(--ink);border-radius:20px;padding:7px 14px;font-size:15px}
+.chips button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+@media (prefers-color-scheme: dark){.chips button.on{color:#111}}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 10px}
+.tile .k{font-size:12px;color:var(--ink2)}
+.tile .n{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.15}
+.tile .s{font-size:12px;color:var(--ink2)}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{text-align:right;padding:7px 6px;border-bottom:1px solid var(--line);font-size:15px}
+th:first-child,td:first-child{text-align:left}
+th{font-size:12px;color:var(--ink2);font-weight:600}
+.chart{position:relative}
+.chart svg{width:100%;height:auto;display:block;overflow:visible}
+.chart .tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13px;padding:6px 9px;border-radius:8px;white-space:nowrap;transform:translate(-50%,-110%);display:none}
+.legend{display:flex;gap:14px;font-size:13px;color:var(--ink2);margin:2px 0 6px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+ul.facts{margin:0;padding-left:20px}
+ul.seq{list-style:none;margin:0;padding:0}
+ul.seq li{padding:8px 0 8px 26px;border-bottom:1px solid var(--line);position:relative;font-size:16px}
+ul.seq li:last-child{border-bottom:0}
+ul.seq li::before{content:"·";position:absolute;left:8px;color:var(--ink2);font-weight:700}
+ul.seq li.al::before{content:"▲";left:4px;font-size:12px;top:11px;color:var(--warn)}
+ul.seq li.al b.tag{font-size:12px;color:var(--warn);font-weight:650;margin-right:4px}
+.mappa{display:grid;grid-template-columns:62px repeat(3,minmax(0,1fr));gap:4px;font-variant-numeric:tabular-nums}
+.mappa .h{font-size:12px;color:var(--ink2);text-align:center;padding-bottom:2px}
+.mappa .d{font-size:13px;color:var(--ink2);align-self:center}
+.mappa .c{background:var(--bg);border-radius:8px;padding:5px 4px;text-align:center;min-height:42px;display:flex;flex-direction:column;justify-content:center;gap:3px;border:1.5px solid transparent}
+.mappa .m{line-height:1.1}
+.mappa .m b{font-size:16px}
+.mappa .m span{display:block;font-size:11px;color:var(--ink2)}
+.mappa .fb{background:#fde2cf;border-radius:6px}
+@media (prefers-color-scheme: dark){.mappa .fb{background:#5a2f14}}
+.mappa .df{outline:1.5px dashed var(--warn);border-radius:6px}
+.leg2{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:var(--ink2);margin-top:8px}
+.leg2 i{display:inline-block;width:14px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:4px}
+ul.facts li{margin-bottom:6px}
+.field{margin-bottom:12px}
+.field label{display:block;font-size:14px;color:var(--ink2);margin-bottom:4px}
+.field input,.field select{width:100%;font-size:17px;padding:11px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;z-index:20;padding:20px}
+.overlay.on{display:flex}
+.dialog{background:var(--card);border-radius:18px;padding:20px;width:100%;max-width:440px;max-height:90vh;overflow:auto}
+.spinner{width:42px;height:42px;border:4px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:sp 1s linear infinite;margin:6px auto 14px}
+@keyframes sp{to{transform:rotate(360deg)}}
+.bar{height:8px;background:var(--line);border-radius:8px;overflow:hidden}
+.bar>div{height:100%;background:var(--accent);width:0;transition:width .2s}
+/* stampa bella copia */
+#print{display:none}
+@media print{
+  body{background:#fff;color:#000;font-size:11pt}
+  header,nav,main,.fab,.overlay{display:none!important}
+  #print{display:block}
+  #print h1{font-size:16pt;margin:0 0 2mm}
+  #print .meta{font-size:10pt;margin-bottom:5mm;color:#333}
+  #print table{border-collapse:collapse;width:100%}
+  #print th,#print td{border:0.4pt solid #888;padding:1.6mm 2mm;font-size:10.5pt;color:#000}
+  #print th{background:#eee}
+  #print tr.alto td{font-weight:700}
+  #print .sum{margin-top:5mm;font-size:10.5pt}
+  @page{size:A4;margin:14mm}
+}
+</style>
+</head>
+<body>
+<header><button id="hprof" onclick="sceltaProfilo()" style="all:unset;cursor:pointer;display:block"><h1 id="htitle">Diario pressorio</h1><div class="sub" id="hsub"></div></button></header>
+<main id="view"></main>
+<button class="fab" id="fab" aria-label="Aggiungi a mano" style="width:auto;border-radius:28px;padding:0 20px;font-size:17px;font-weight:600">+ A mano</button>
+<nav>
+  <button data-v="diario" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>Diario</button>
+  <button data-v="scansiona"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3.2"/></svg>Leggi foglio</button>
+  <button data-v="analisi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19h16"/><path d="M5 15l4-5 4 3 6-7"/></svg>Analisi</button>
+  <button data-v="altro"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg>Altro</button>
+</nav>
+<div class="overlay" id="ov"><div class="dialog" id="dlg"></div></div>
+<div id="print"></div>
+<input type="file" id="fileCam" accept="image/*" capture="environment" hidden>
+<input type="file" id="fileGal" accept="image/*" hidden>
+<input type="file" id="fileBak" accept="application/json,.json" hidden>
+
+<script type="text/plain" id="core-src">__CORE__</script>
+<script type="application/json" id="weights">__WEIGHTS__</script>
+<script>__ANALISI__</script>
+<script type="text/plain" id="modulo-b64">__MODULO__</script>
+<script>
+"use strict";
+// ================= archivio =================
+const mem = {};
+function load(k, def) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : def; } catch (e) { return k in mem ? mem[k] : def; } }
+function save(k, v) { mem[k] = v; try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { toast("Memoria del telefono non disponibile: i dati restano solo finché l'app è aperta."); } }
+function drop(k) { delete mem[k]; try { localStorage.removeItem(k); } catch (e) {} }
+// profili: ognuno ha misurazioni, impostazioni e grafia proprie
+let profili = load("dp.profili", null);
+if (!profili) {
+  // migrazione dalla versione con un solo utente
+  const oldImp = load("dp.impostazioni", {});
+  profili = [{ id: "p1", nome: oldImp.nome || "Profilo 1" }];
+  save("dp.misure.p1", load("dp.misure", [])); save("dp.impostazioni.p1", oldImp); save("dp.grafia.p1", load("dp.grafia", []));
+  save("dp.profili", profili); save("dp.attivo", "p1");
+}
+let attivo = load("dp.attivo", profili[0].id);
+if (!profili.some((p) => p.id === attivo)) attivo = profili[0].id;
+const K = {};
+const IMP0 = { sysAlta: 140, diaAlta: 90, sysBassa: 90, diaBassa: 60, freqAlta: 100, freqBassa: 50 };
+let misure, imp, grafia;
+let worker = null, inline = null;
+function caricaProfilo(id) {
+  attivo = id; save("dp.attivo", id);
+  K.misure = "dp.misure." + id; K.imp = "dp.impostazioni." + id; K.pers = "dp.grafia." + id;
+  misure = load(K.misure, []);
+  imp = Object.assign({}, IMP0, load(K.imp, {}));
+  imp.nome = profili.find((p) => p.id === id).nome;
+  grafia = load(K.pers, []);
+  if (worker) worker.postMessage({ type: "personal", personal: grafia });
+  if (inline) inline.setPersonal(grafia);
+}
+caricaProfilo(attivo);
+const salvaMisure = () => { misure.sort((a, b) => (a.date + a.ora).localeCompare(b.date + b.ora)); save(K.misure, misure); };
+
+// ================= utilità =================
+const $ = (s, el = document) => el.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const MESI = ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"];
+const GIORNI = ["domenica", "lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato"];
+function fmtDay(iso) { const d = new Date(iso + "T12:00"); return `${GIORNI[d.getDay()]} ${d.getDate()} ${MESI[d.getMonth()]} ${d.getFullYear()}`; }
+function fmtShort(iso) { const d = new Date(iso + "T12:00"); return `${d.getDate()}/${d.getMonth() + 1}`; }
+function normGM(gm) {
+  const t = String(gm || "").trim().replace(/[.,\-\s]+/g, "/");
+  if (/^\d{4}$/.test(t)) return `${+t.slice(0, 2)}/${+t.slice(2)}`;
+  const m = t.match(/^(\d{1,2})\/(\d{1,2})/); return m ? `${+m[1]}/${+m[2]}` : t;
+}
+function fmtOraInput(v) { const n = normOra(v); return n ? n.replace(/^0(\d)/, "$1") : v; }
+function isoFromGM(gm) {
+  gm = normGM(gm);
+  const m = String(gm || "").match(/^(\d{1,2})\s*\/\s*(\d{1,2})$/); if (!m) return null;
+  const g = +m[1], me = +m[2]; if (g < 1 || g > 31 || me < 1 || me > 12) return null;
+  const oggi = new Date(); let y = oggi.getFullYear();
+  if (new Date(y, me - 1, g) - oggi > 10 * 864e5) y--;
+  return `${y}-${String(me).padStart(2, "0")}-${String(g).padStart(2, "0")}`;
+}
+function normOra(o) { const m = String(o || "").replace(/[.,]/g, ":").match(/^(\d{1,2}):?(\d{2})$/); if (!m || +m[1] > 23 || +m[2] > 59) return null; return `${String(+m[1]).padStart(2, "0")}:${m[2]}`; }
+const PASTI = { colazione: "Colazione", pranzo: "Pranzo", cena: "Cena" };
+const ART = { colazione: ["della colazione", "la colazione"], pranzo: ["del pranzo", "il pranzo"], cena: ["della cena", "la cena"] };
+function momento(x) {
+  if (x.meal && x.timing) return x.timing === "prima" ? "prima " + ART[x.meal][0] : "dopo " + ART[x.meal][1];
+  if (x.meal) return PASTI[x.meal].toLowerCase();
+  if (x.timing) return x.timing === "prima" ? "prima del pasto" : "dopo il pasto";
+  return "—";
+}
+function fuori(x) {
+  const f = [];
+  if (x.sys >= imp.sysAlta || x.dia >= imp.diaAlta) f.push("alta");
+  if (x.sys <= imp.sysBassa || x.dia <= imp.diaBassa) f.push("bassa");
+  if (x.freq && (x.freq >= imp.freqAlta || x.freq <= imp.freqBassa)) f.push("battiti");
+  return f;
+}
+let toastT; function toast(msg) { let t = $("#toast"); if (!t) { t = document.createElement("div"); t.id = "toast"; t.style.cssText = "position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:15px;z-index:30;max-width:90%;text-align:center"; document.body.appendChild(t); } t.textContent = msg; t.style.display = "block"; clearTimeout(toastT); toastT = setTimeout(() => (t.style.display = "none"), 3200); }
+function dialog(html) { $("#dlg").innerHTML = html; $("#ov").classList.add("on"); }
+function ask(msg, yes = "Sì", no = "Annulla") {
+  return new Promise((res) => {
+    dialog(`<p style="font-size:18px;margin-top:0">${esc(msg)}</p><button class="btn" id="q_y">${esc(yes)}</button><button class="btn sec" id="q_n">${esc(no)}</button>`);
+    $("#q_y").onclick = () => { closeDialog(); res(true); }; $("#q_n").onclick = () => { closeDialog(); res(false); };
+  });
+}
+const IN_CLAUDE = /claudeusercontent|claude\.ai/.test(location.host) || window.top !== window;
+function closeDialog() { $("#ov").classList.remove("on"); }
+$("#ov").addEventListener("click", (e) => { if (e.target.id === "ov" && !$("#ov").dataset.lock) closeDialog(); });
+
+// ================= motore di lettura (worker) =================
+const coreSrc = $("#core-src").textContent;
+const weights = JSON.parse($("#weights").textContent);
+const workerSrc = coreSrc + `
+;DPCore.loadNet(self.W);
+self.onmessage = (ev) => {
+  const m = ev.data;
+  if (m.type === "init") { self.W = m.weights; DPCore.loadNet(m.weights); DPCore.setPersonal(m.personal || []); return; }
+  if (m.type === "personal") { DPCore.setPersonal(m.personal || []); return; }
+  if (m.type === "read") {
+    try {
+      const res = DPCore.readSheet(m.data, m.w, m.h);
+      if (res.error) { postMessage({ type: "error", error: res.error }); return; }
+      const g = new Uint8ClampedArray(res.warped.length);
+      for (let i = 0; i < g.length; i++) g[i] = res.warped[i] * 255;
+      postMessage({ type: "done", rows: res.rows, warped: g, CW: res.CW, CH: res.CH }, [g.buffer]);
+    } catch (e) { postMessage({ type: "error", error: "Errore nella lettura: " + e.message }); }
+  }
+  if (m.type === "learn") {
+    const out = [];
+    try { for (const r of m.rows) out.push(...DPCore.learnRow(r.r, r.vals)); }
+    catch (e) { postMessage({ type: "learned", samples: out, error: String(e && e.stack || e) }); return; }
+    postMessage({ type: "learned", samples: out });
+  }
+};`.replace(";DPCore.loadNet(self.W);", "");
+function getWorker() {
+  if (worker) return worker;
+  try {
+    worker = new Worker(URL.createObjectURL(new Blob([workerSrc], { type: "text/javascript" })));
+    worker.postMessage({ type: "init", weights, personal: grafia });
+  } catch (e) { worker = null; }
+  return worker;
+}
+// ripiego senza worker
+function getInline() { if (!inline) { inline = (new Function(coreSrc + "; return DPCore;"))(); inline.loadNet(weights); inline.setPersonal(grafia); } return inline; }
+
+function readImage(imgData) {
+  return new Promise((resolve, reject) => {
+    const w = getWorker();
+    if (w) {
+      w.onmessage = (ev) => { const m = ev.data; if (m.type === "done") resolve(m); else if (m.type === "error") reject(new Error(m.error)); };
+      w.onerror = (e) => reject(new Error("Errore del motore di lettura"));
+      w.postMessage({ type: "read", data: imgData.data, w: imgData.width, h: imgData.height });
+    } else {
+      setTimeout(() => {
+        try { const C = getInline(); const res = C.readSheet(imgData.data, imgData.width, imgData.height); if (res.error) return reject(new Error(res.error));
+          const g = new Uint8ClampedArray(res.warped.length); for (let i = 0; i < g.length; i++) g[i] = res.warped[i] * 255;
+          resolve({ rows: res.rows, warped: g, CW: res.CW, CH: res.CH }); } catch (e) { reject(e); }
+      }, 50);
+    }
+  });
+}
+function learnRows(rows) {
+  return new Promise((resolve) => {
+    const w = worker;
+    if (w) {
+      const t = setTimeout(() => resolve([]), 15000);
+      w.onmessage = (ev) => { if (ev.data.type === "learned") { clearTimeout(t); if (ev.data.error) console.warn("grafia:", ev.data.error); resolve(ev.data.samples); } };
+      w.postMessage({ type: "learn", rows });
+    }
+    else { const C = getInline(); const out = []; for (const r of rows) out.push(...C.learnRow(r.r, r.vals)); resolve(out); }
+  });
+}
+
+async function fileToImageData(file) {
+  let bmp;
+  try { bmp = await createImageBitmap(file, { imageOrientation: "from-image" }); }
+  catch (e) { bmp = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(file); }); }
+  const max = 2400, f = Math.min(1, max / Math.max(bmp.width, bmp.height));
+  const c = document.createElement("canvas"); c.width = Math.round(bmp.width * f); c.height = Math.round(bmp.height * f);
+  const x = c.getContext("2d"); x.drawImage(bmp, 0, 0, c.width, c.height);
+  return x.getImageData(0, 0, c.width, c.height);
+}
+
+// ================= navigazione =================
+let vista = "diario";
+document.querySelectorAll("nav button").forEach((b) => b.addEventListener("click", () => vai(b.dataset.v)));
+function vai(v) { vista = v; document.querySelectorAll("nav button").forEach((b) => b.classList.toggle("on", b.dataset.v === v)); $("#fab").style.display = v === "diario" ? "" : "none"; render(); window.scrollTo(0, 0); }
+function render() {
+  $("#hsub").textContent = (imp.nome ? imp.nome : "") + (profili.length > 1 ? "  ·  cambia profilo ▾" : "");
+  ({ diario: vDiario, scansiona: vScansiona, verifica: vVerifica, analisi: vAnalisi, altro: vAltro })[vista]();
+}
+
+// ================= DIARIO =================
+function vDiario() {
+  if (!misure.length) {
+    $("#view").innerHTML = `<div class="card empty"><p style="font-size:19px;margin-top:0">Nessuna misurazione ancora.</p>
+      <p>Fotografa un foglio del diario compilato oppure aggiungi una misurazione a mano.</p>
+      <button class="btn" onclick="vai('scansiona')">Leggi un foglio</button>
+      <button class="btn sec" onclick="editMisura(null)">Aggiungi a mano</button></div>`;
+    return;
+  }
+  const byDay = {};
+  const FL = {}; try { for (const x of DPAnalisi.analizza(misure, imp).D) FL[x.id] = DPAnalisi.nota(x); } catch (e) {}
+  for (const x of misure) (byDay[x.date] ||= []).push(x);
+  const days = Object.keys(byDay).sort().reverse();
+  let h = `<p class="muted" style="margin:0 2px 4px">${misure.length} misurazioni${profili.length > 1 ? " di " + esc(imp.nome) : ""}. Tocca una riga per modificarla.</p>`;
+  for (const d of days) {
+    h += `<div class="day">${fmtDay(d)}</div>`;
+    for (const x of byDay[d].sort((a, b) => a.ora.localeCompare(b.ora))) {
+      const f = fuori(x);
+      h += `<div class="meas" onclick="editMisura('${x.id}')"><div class="t">${esc(x.ora)}</div>
+        <div class="v">${x.sys}<small>/</small>${x.dia}</div>
+        <div class="m">${esc(momento(x))}${FL[x.id] ? `<br><span class="flag" style="margin:2px 0 0">${esc(FL[x.id])}</span>` : ""}</div>
+        <div class="f">${x.freq ? "♥ " + x.freq : ""}</div></div>`;
+    }
+  }
+  $("#view").innerHTML = h;
+}
+$("#fab").addEventListener("click", () => editMisura(null));
+
+let confirmaDoppio = false;
+function editMisura(id) {
+  confirmaDoppio = false;
+  const x = id ? misure.find((m) => m.id === id) : { date: new Date().toISOString().slice(0, 10), ora: new Date().toTimeString().slice(0, 5), sys: "", dia: "", freq: "", timing: "prima", meal: null };
+  dialog(`<h2 style="margin-top:0">${id ? "Modifica" : "Nuova"} misurazione</h2>
+    <div class="row2"><div class="field"><label>Data</label><input type="date" id="e_date" value="${x.date}"></div>
+    <div class="field"><label>Ora</label><input type="time" id="e_ora" value="${x.ora}"></div></div>
+    <div class="row2" style="grid-template-columns:1fr 1fr 1fr"><div class="field"><label>Massima</label><input inputmode="numeric" id="e_sys" value="${x.sys}"></div>
+    <div class="field"><label>Minima</label><input inputmode="numeric" id="e_dia" value="${x.dia}"></div>
+    <div class="field"><label>Battiti</label><input inputmode="numeric" id="e_freq" value="${x.freq || ""}"></div></div>
+    <div class="seg" id="e_t">${["prima", "dopo"].map((k) => `<button data-k="${k}" class="${x.timing === k ? "on" : ""}">${k === "prima" ? "Prima del pasto" : "Dopo il pasto"}</button>`).join("")}</div>
+    <div class="seg" id="e_m">${Object.keys(PASTI).map((k) => `<button data-k="${k}" class="${x.meal === k ? "on" : ""}">${PASTI[k]}</button>`).join("")}</div>
+    <div style="margin-top:16px"><button class="btn" id="e_ok">Salva</button>
+    ${id ? `<button class="btn sec" id="e_del">Elimina</button>` : ""}<button class="btn sec" onclick="closeDialog()">Annulla</button></div>`);
+  segToggle($("#e_t")); segToggle($("#e_m"));
+  $("#e_ok").onclick = () => {
+    const n = { id: x.id || "m" + Date.now() + Math.random().toString(36).slice(2, 6), date: $("#e_date").value, ora: $("#e_ora").value, sys: +$("#e_sys").value, dia: +$("#e_dia").value, freq: +$("#e_freq").value || null, timing: segVal($("#e_t")), meal: segVal($("#e_m")), src: x.src || "manuale", foglio: x.foglio || null, riga: x.riga || null };
+    if (!n.date || !n.ora || !(n.sys > 40 && n.sys < 300) || !(n.dia > 20 && n.dia < 200)) { toast("Controlla data, ora, massima e minima."); return; }
+    if (!id) { const sim = trovaSimile(n.date, n.ora, n.meal, n.sys, n.dia, new Set()); if (sim && !confirmaDoppio) { confirmaDoppio = true; toast(`C'è già una misura il ${fmtShort(sim.date)} alle ${sim.ora} (${sim.sys}/${sim.dia}). Premi di nuovo Salva per aggiungerla comunque.`); return; } }
+    confirmaDoppio = false;
+    misure = misure.filter((m) => m.id !== n.id); misure.push(n); salvaMisure(); closeDialog(); render();
+  };
+  if (id) $("#e_del").onclick = async () => { if (await ask("Eliminare questa misurazione?", "Elimina")) { misure = misure.filter((m) => m.id !== id); salvaMisure(); render(); } };
+}
+function segToggle(el) { el.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => { const on = b.classList.contains("on"); el.querySelectorAll("button").forEach((o) => o.classList.remove("on")); if (!on) b.classList.add("on"); el.classList.remove("dubbio"); })); }
+function segVal(el) { const b = el.querySelector("button.on"); return b ? b.dataset.k : null; }
+
+// ================= LEGGI FOGLIO =================
+function vScansiona() {
+  $("#view").innerHTML = `<div class="card">
+    <h2 style="margin-top:0">Leggi un foglio compilato</h2>
+    <p class="muted" style="margin-top:0">Appoggia il foglio su un tavolo, possibilmente scuro, con buona luce e senza ombre. Inquadralo tutto: si devono vedere i <b>quattro quadrati neri</b> agli angoli.</p>
+    <button class="btn" onclick="$('#fileCam').click()"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Fotografa il foglio</button>
+    <button class="btn sec" onclick="$('#fileGal').click()">Scegli una foto già fatta</button>
+    <button class="btn sec" onclick="editMisura(null)">Scrivi una misurazione a mano</button>
+  </div>
+  <div class="card"><h3>Modulo da stampare</h3>
+    <p class="muted" style="margin-top:0">Il foglio vuoto da compilare a mano: A4, solo fronte, 21 righe. Scrivi il numero del foglio nel riquadro in alto.</p>
+    <button class="btn sec" onclick="condividiModulo()">Condividi o scarica il modulo vuoto</button></div>
+  <div class="card"><h3>Come funziona</h3>
+    <p class="muted" style="margin:0">L'app legge i numeri sul telefono, senza inviarli a nessuno. Poi ti mostra ogni riga accanto alla foto: i valori in <span class="flag" style="margin:0">arancione</span> sono quelli di cui non è sicura. Ogni correzione le insegna la grafia, così col tempo sbaglia meno.</p>
+    <p class="muted" style="margin:10px 0 0">Campioni di grafia imparati: <b>${grafia.length}</b></p></div>`;
+}
+["fileCam", "fileGal"].forEach((id) => $("#" + id).addEventListener("change", async (e) => {
+  const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+  $("#ov").dataset.lock = "1";
+  dialog(`<div class="spinner"></div><p style="text-align:center;margin:0">Leggo il foglio…</p><p class="muted" style="text-align:center">Può richiedere qualche secondo.</p>`);
+  try {
+    const id = await fileToImageData(f);
+    const res = await readImage(id);
+    delete $("#ov").dataset.lock; closeDialog();
+    prepVerifica(res);
+  } catch (err) {
+    delete $("#ov").dataset.lock;
+    dialog(`<h2 style="margin-top:0">Non sono riuscita a leggere il foglio</h2><p>${esc(err.message)}</p><p class="muted">Rifai la foto dall'alto, con il foglio intero e i quattro quadrati neri ben visibili.</p><button class="btn" onclick="closeDialog()">Ok</button>`);
+  }
+}));
+
+// ================= VERIFICA =================
+let lettura = null;
+const SOGLIA = 0.5;
+function prepVerifica(res) {
+  const canvas = document.createElement("canvas"); canvas.width = res.CW; canvas.height = res.CH;
+  const ctx = canvas.getContext("2d"); const im = ctx.createImageData(res.CW, res.CH);
+  for (let i = 0; i < res.warped.length; i++) { const v = res.warped[i]; im.data[4 * i] = im.data[4 * i + 1] = im.data[4 * i + 2] = v; im.data[4 * i + 3] = 255; }
+  ctx.putImageData(im, 0, 0);
+  lettura = {
+    canvas, foglio: res.foglio && res.foglio.value && res.foglio.conf > 0.3 ? String(res.foglio.value) : "", foglioLetto: !!(res.foglio && res.foglio.value),
+    rows: res.rows.map((r) => ({
+      r: r.row - 1, keep: true,
+      date: r.date.value || "", dateConf: r.date.conf, ditto: !!r.date.ditto,
+      ora: r.ora.value || "", oraConf: r.ora.conf,
+      sys: r.sys.value ?? "", sysConf: r.sys.conf, dia: r.dia.value ?? "", diaConf: r.dia.conf, freq: r.freq.value ?? "", freqConf: r.freq.conf,
+      timing: r.timing.value, timingConf: r.timing.conf, meal: r.meal.value, mealConf: r.meal.conf,
+      rects: { date: r.date.rect, ora: r.ora.rect, sys: r.sys.rect, dia: r.dia.rect, freq: r.freq.rect, box: r.boxRect }, orig: null,
+    })),
+  };
+  lettura.rows.forEach((x) => (x.orig = { date: x.date, ora: x.ora, sys: x.sys, dia: x.dia, freq: x.freq }));
+  segnaGiaSalvate();
+  vai("verifica");
+}
+// righe già nel diario: stesso foglio e stessa riga, oppure stessa data e ora lette
+const minuti = (o) => { const m = String(o || "").match(/(\d{1,2}):(\d{2})/); return m ? +m[1] * 60 + +m[2] : null; };
+const fasciaDi = (meal, ora) => meal || (ora ? (ora < "11:00" ? "colazione" : ora < "16:00" ? "pranzo" : "cena") : null);
+// cerca nel diario una misura che sia la stessa: stesso giorno e stesso momento, con ora vicina o valori uguali
+function trovaSimile(date, ora, meal, sys, dia, escludi) {
+  if (!date) return null;
+  const t = minuti(ora), fa = fasciaDi(meal, ora);
+  let best = null, bd = Infinity;
+  for (const y of misure) {
+    if (y.date !== date || escludi.has(y.id)) continue;
+    const ty = minuti(y.ora), dt = t != null && ty != null ? Math.abs(t - ty) : null;
+    const stessoMomento = fa && fasciaDi(y.meal, y.ora) === fa;
+    const valoriUguali = sys && dia && Math.abs(+sys - y.sys) <= 5 && Math.abs(+dia - y.dia) <= 5;
+    const ok = (dt != null && dt <= 20) || (stessoMomento && ((dt != null && dt <= 90) || valoriUguali));
+    if (!ok) continue;
+    const score = (dt ?? 60) - (valoriUguali ? 30 : 0);
+    if (score < bd) { bd = score; best = y; }
+  }
+  return best;
+}
+// righe già nel diario: stesso foglio e stessa riga, oppure stessa misura inserita a mano o da un'altra foto
+function segnaGiaSalvate() {
+  const f = lettura.foglio, usati = new Set();
+  for (const x of lettura.rows) {
+    let m = f ? misure.find((y) => String(y.foglio) === String(f) && y.riga === x.r + 1 && !usati.has(y.id)) : null;
+    x.giaTipo = m ? "foglio" : null;
+    if (!m) { m = trovaSimile(isoFromGM(x.date), normOra(x.ora), x.meal, x.sys, x.dia, usati); if (m) x.giaTipo = "simile"; }
+    if (m) usati.add(m.id);
+    x.gia = m ? m.id : null; x.keep = !m;
+  }
+}
+function vVerifica() {
+  if (!lettura) return vai("scansiona");
+  const nuove = lettura.rows.filter((x) => !x.gia);
+  const nGia = lettura.rows.length - nuove.length;
+  const dub = nuove.reduce((s, x) => s + ["date", "ora", "sys", "dia", "freq"].filter((k) => x[k + "Conf"] < SOGLIA).length, 0);
+  let h = `<div class="card"><h2 style="margin-top:0">Controlla i valori letti</h2>
+    <p class="muted" style="margin-top:0">Righe trovate: <b>${lettura.rows.length}</b>${nGia ? `, di cui <b>${nGia}</b> già nel diario` : ""}. Valori da controllare: <b>${dub}</b>, sono quelli in arancione. Confronta ogni riga con la foto e correggi se serve.</p>
+    <div class="field" style="margin:0"><label>Foglio n.${lettura.foglioLetto ? " (letto dalla foto, controllalo)" : ""}</label><input inputmode="numeric" id="v_foglio" value="${esc(lettura.foglio)}" style="max-width:120px"></div>
+    <p class="muted" style="margin:8px 0 0">Con il numero del foglio, quando lo rifotografi più avanti l'app riconosce le righe già salvate e ti fa controllare solo quelle nuove.</p></div>`;
+  lettura.rows.forEach((x, i) => {
+    if (x.gia && !x.apri) {
+      const m = misure.find((y) => y.id === x.gia);
+      const quale = m ? `${fmtShort(m.date)} ${m.ora} · ${m.sys}/${m.dia}${m.src === "manuale" ? " (inserita a mano)" : ""}` : "";
+      const letta = x.giaTipo === "simile" ? `<br><span style="font-size:13px">Sul foglio: ${esc(x.date)} ${esc(x.ora)} · ${esc(x.sys)}/${esc(x.dia)}</span>` : "";
+      h += `<div class="rv" style="padding:12px 14px"><div class="rvhead" style="margin:0;align-items:flex-start"><span>Riga ${x.r + 1} · già nel diario: ${quale}${letta}</span><button onclick="lettura.rows[${i}].apri=true;lettura.rows[${i}].keep=true;render()">Rivedi</button></div></div>`;
+      return;
+    }
+    const d = (k) => (x[k + "Conf"] < SOGLIA ? "dubbio" : "");
+    h += `<div class="rv ${x.keep ? "" : "off"}" id="rv${i}">
+      <div class="rvhead"><span>Riga ${x.r + 1}${x.ditto ? " · data ripetuta (〃)" : ""}</span><button onclick="toggleRow(${i})">${x.keep ? "Escludi" : "Includi"}</button></div>
+      <div class="grid g2">
+        <div><canvas class="crop" data-c="${i}:date"></canvas><label>Data g/m</label><input data-i="${i}" data-k="date" class="${d("date")}" value="${esc(x.date)}" inputmode="decimal" placeholder="es. 5.11"></div>
+        <div><canvas class="crop" data-c="${i}:ora"></canvas><label>Ora</label><input data-i="${i}" data-k="ora" class="${d("ora")}" value="${esc(x.ora)}" inputmode="numeric" placeholder="es. 1230"></div>
+      </div>
+      <div class="grid g3">
+        <div><canvas class="crop" data-c="${i}:sys"></canvas><label>Massima</label><input data-i="${i}" data-k="sys" class="${d("sys")}" value="${esc(x.sys)}" inputmode="numeric"></div>
+        <div><canvas class="crop" data-c="${i}:dia"></canvas><label>Minima</label><input data-i="${i}" data-k="dia" class="${d("dia")}" value="${esc(x.dia)}" inputmode="numeric"></div>
+        <div><canvas class="crop" data-c="${i}:freq"></canvas><label>Battiti</label><input data-i="${i}" data-k="freq" class="${d("freq")}" value="${esc(x.freq)}" inputmode="numeric"></div>
+      </div>
+      <canvas class="crop boxcrop" data-c="${i}:box"></canvas>
+      <div class="seg ${x.timingConf < SOGLIA ? "dubbio" : ""}" data-i="${i}" data-k="timing">${["prima", "dopo"].map((k) => `<button data-k="${k}" class="${x.timing === k ? "on" : ""}">${k === "prima" ? "Prima" : "Dopo"}</button>`).join("")}</div>
+      <div class="seg ${x.mealConf < SOGLIA ? "dubbio" : ""}" data-i="${i}" data-k="meal">${Object.keys(PASTI).map((k) => `<button data-k="${k}" class="${x.meal === k ? "on" : ""}">${PASTI[k]}</button>`).join("")}</div>
+    </div>`;
+  });
+  h += `<div class="sticky-save"><button class="btn" id="v_save">Salva le misurazioni</button></div>
+        <button class="btn sec" style="margin-top:10px" onclick="ask('Scartare questa lettura?','Scarta').then(ok=>{if(ok){lettura=null;vai('scansiona')}})">Scarta</button>`;
+  $("#view").innerHTML = h;
+  $("#view").querySelectorAll("canvas[data-c]").forEach((cv) => {
+    const [i, k] = cv.dataset.c.split(":"); const R = lettura.rows[+i].rects[k]; if (!R) return;
+    const pad = 4, sw = R.x1 - R.x0 + 2 * pad, sh = R.y1 - R.y0 + 2 * pad;
+    cv.width = sw; cv.height = sh;
+    cv.getContext("2d").drawImage(lettura.canvas, R.x0 - pad, R.y0 - pad, sw, sh, 0, 0, sw, sh);
+  });
+  $("#view").querySelectorAll("input[data-k]").forEach((inp) => {
+    inp.addEventListener("input", () => {
+      const x = lettura.rows[+inp.dataset.i]; x[inp.dataset.k] = inp.value.trim(); x[inp.dataset.k + "Conf"] = 1; inp.classList.remove("dubbio");
+    });
+    inp.addEventListener("blur", () => {
+      const k = inp.dataset.k, x = lettura.rows[+inp.dataset.i];
+      if (k === "ora") inp.value = x.ora = fmtOraInput(inp.value);
+      if (k === "date") inp.value = x.date = normGM(inp.value);
+    });
+  });
+  $("#view").querySelectorAll(".seg[data-k]").forEach((el) => {
+    segToggle(el);
+    el.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => { const x = lettura.rows[+el.dataset.i]; x[el.dataset.k] = segVal(el); x[el.dataset.k + "Conf"] = 1; }));
+  });
+  $("#v_foglio").addEventListener("change", (e) => { lettura.foglio = e.target.value.trim(); lettura.rows.forEach((x) => (x.apri = false)); segnaGiaSalvate(); render(); });
+  $("#v_save").addEventListener("click", salvaLettura);
+}
+function toggleRow(i) { lettura.rows[i].keep = !lettura.rows[i].keep; const el = $("#rv" + i); el.classList.toggle("off", !lettura.rows[i].keep); el.querySelector(".rvhead button").textContent = lettura.rows[i].keep ? "Escludi" : "Includi"; }
+
+async function salvaLettura() {
+  const ok = [], bad = [];
+  for (const x of lettura.rows) {
+    if (!x.keep) continue;
+    const date = isoFromGM(x.date), ora = normOra(x.ora), sys = +x.sys, dia = +x.dia, freq = +x.freq || null;
+    if (!date || !ora || !(sys > 40 && sys < 300) || !(dia > 20 && dia < 200) || sys <= dia) { bad.push(x.r + 1); continue; }
+    ok.push({ x, m: { date, ora, sys, dia, freq, timing: x.timing, meal: x.meal, riga: x.r + 1 } });
+  }
+  if (!ok.length) { toast("Nessuna riga nuova da salvare."); lettura = null; vai("diario"); return; }
+  if (bad.length) { toast(`Controlla le righe ${bad.join(", ")}: manca un valore o non è valido. Oppure escludile.`); return; }
+  // impara la grafia dai valori confermati
+  $("#ov").dataset.lock = "1"; dialog(`<div class="spinner"></div><p style="text-align:center;margin:0">Salvo e imparo la grafia…</p>`);
+  const samples = await learnRows(ok.map(({ x, m }) => ({ r: x.r, vals: { date: x.ditto ? null : x.date.replace(/\s/g, ""), ditto: x.ditto, ora: m.ora.replace(/^0/, ""), sys: String(m.sys), dia: String(m.dia), freq: m.freq ? String(m.freq) : null } })));
+  grafia = grafia.concat(samples).slice(-3000); save(K.pers, grafia);
+  if (worker) worker.postMessage({ type: "personal", personal: grafia }); else if (inline) inline.setPersonal(grafia);
+  let nuovi = 0, sost = 0;
+  for (const { x, m } of ok) {
+    let i = x.gia ? misure.findIndex((y) => y.id === x.gia) : -1;
+    if (i < 0) { const sim = trovaSimile(m.date, m.ora, m.meal, m.sys, m.dia, new Set()); if (sim) i = misure.findIndex((y) => y.id === sim.id); }
+    const rec = Object.assign({ id: "m" + Date.now() + Math.random().toString(36).slice(2, 6), src: "foto", foglio: lettura.foglio || null }, m);
+    if (i >= 0) { rec.id = misure[i].id; misure[i] = rec; sost++; } else { misure.push(rec); nuovi++; }
+  }
+  salvaMisure(); lettura = null; delete $("#ov").dataset.lock; closeDialog();
+  toast(`Salvate ${nuovi} misurazioni${sost ? `, ${sost} aggiornate` : ""}. Grafia: +${samples.length} campioni.`);
+  vai("diario");
+}
+
+// ================= ANALISI =================
+let periodo = 30;
+function vAnalisi() {
+  if (misure.length < 2) { $("#view").innerHTML = `<div class="card empty">Servono almeno due misurazioni per l'analisi.</div>`; return; }
+  const last = misure[misure.length - 1].date;
+  const from = periodo ? new Date(new Date(last + "T12:00") - (periodo - 1) * 864e5).toISOString().slice(0, 10) : "0000";
+  const D = misure.filter((x) => x.date >= from);
+  const avg = (a) => (a.length ? Math.round(a.reduce((s, v) => s + v, 0) / a.length) : "–");
+  const sys = D.map((x) => x.sys), dia = D.map((x) => x.dia), fr = D.filter((x) => x.freq).map((x) => x.freq);
+  const giorni = new Set(D.map((x) => x.date)).size;
+  let h = `<div class="chips">${[[7, "7 giorni"], [30, "30 giorni"], [90, "3 mesi"], [0, "Tutto"]].map(([v, l]) => `<button class="${periodo === v ? "on" : ""}" onclick="periodo=${v};render()">${l}</button>`).join("")}</div>
+  <div class="tiles">
+    <div class="tile"><div class="k">Media massima</div><div class="n">${avg(sys)}</div><div class="s">${Math.min(...sys)}–${Math.max(...sys)} mmHg</div></div>
+    <div class="tile"><div class="k">Media minima</div><div class="n">${avg(dia)}</div><div class="s">${Math.min(...dia)}–${Math.max(...dia)} mmHg</div></div>
+    <div class="tile"><div class="k">Media battiti</div><div class="n">${avg(fr)}</div><div class="s">${fr.length ? Math.min(...fr) + "–" + Math.max(...fr) + " al min." : ""}</div></div>
+  </div>
+  <p class="muted" style="margin:-4px 2px 12px">${D.length} misurazioni in ${giorni} giorni, dal ${fmtShort(D[0].date)} al ${fmtShort(D[D.length - 1].date)}.</p>
+  ${cartaSequenze(D)}
+  <div class="card"><h3>Pressione nel tempo</h3>
+    <div class="legend"><span><i style="background:var(--series-1)"></i>Massima</span><span><i style="background:var(--series-2)"></i>Minima</span><span style="margin-left:auto">tratteggio = soglie</span></div>
+    <div class="chart" id="ch1"></div></div>
+  <div class="card"><h3>Battiti nel tempo</h3><div class="chart" id="ch2"></div></div>
+  <div class="card"><h3>Cosa si nota</h3><ul class="facts">${osservazioni(D).map((t) => `<li>${t}</li>`).join("")}</ul>
+    <p class="muted" style="margin:10px 0 0">Le soglie (${imp.sysAlta}/${imp.diaAlta} alta, ${imp.sysBassa}/${imp.diaBassa} bassa) si cambiano in Altro. Meglio concordarle con il medico. L'app non dà interpretazioni cliniche.</p></div>
+  <div class="card"><h3>Per momento della giornata</h3>${tabGruppi(D, (x) => (x.meal ? PASTI[x.meal] : "Non indicato"), ["Colazione", "Pranzo", "Cena", "Non indicato"])}</div>
+  <div class="card"><h3>Prima o dopo il pasto</h3>${tabGruppi(D, (x) => (x.timing === "prima" ? "Prima" : x.timing === "dopo" ? "Dopo" : "Non indicato"), ["Prima", "Dopo", "Non indicato"])}</div>`;
+  $("#view").innerHTML = h;
+  chart($("#ch1"), D, [{ k: "sys", c: "var(--series-1)", n: "Massima" }, { k: "dia", c: "var(--series-2)", n: "Minima" }], [imp.sysAlta, imp.diaAlta, imp.diaBassa], "mmHg");
+  chart($("#ch2"), D.filter((x) => x.freq), [{ k: "freq", c: "var(--series-3)", n: "Battiti" }], [imp.freqAlta, imp.freqBassa], "al min.");
+}
+// ---- sequenze: confronto con i valori abituali della persona ----
+function addDays(iso, n) { const d = new Date(iso + "T12:00"); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); }
+function frasiPeriodo(D) {
+  // analisi su periodo + 7 giorni prima (per i valori abituali), frasi riferite al periodo
+  const pre = misure.filter((x) => x.date >= addDays(D[0].date, -7) && x.date <= D[D.length - 1].date);
+  const A = DPAnalisi.analizza(pre, imp);
+  return A;
+}
+function cartaSequenze(D) {
+  if (D.length < 4) return "";
+  const A = frasiPeriodo(D);
+  const ids = new Set(D.map((x) => x.id));
+  const Dp = A.D.filter((x) => ids.has(x.id));
+  // mappa giorno per giorno
+  const giorni = [...new Set(Dp.map((x) => x.date))].sort().reverse().slice(0, 21);
+  const fa = (x) => (x.meal ? x.meal : x.ora < "11:00" ? "colazione" : x.ora < "16:00" ? "pranzo" : "cena");
+  let mappa = `<div class="mappa"><div></div><div class="h">Mattina</div><div class="h">Mezzogiorno</div><div class="h">Sera</div>`;
+  for (const g of giorni) {
+    mappa += `<div class="d">${fmtShort(g)}</div>`;
+    for (const f of ["colazione", "pranzo", "cena"]) {
+      const v = Dp.filter((x) => x.date === g && fa(x) === f);
+      mappa += `<div class="c">${v.map((x) => `<div class="m ${x.flag.includes("battiti") ? "fb" : ""} ${x.flag.includes("differenza") ? "df" : ""}" title="${esc(x.ora)}"><b>${x.freq || "–"}</b><span>${x.flag.includes("massimaBassa") ? "▼" : ""}${x.sys}/${x.dia}</span></div>`).join("")}</div>`;
+    }
+  }
+  mappa += `</div><div class="leg2"><span><i style="background:#fde2cf"></i>battiti sopra il solito</span><span>▼ massima sotto il solito</span><span><i style="outline:1.5px dashed var(--warn)"></i>differenza massima–minima ridotta</span></div>`;
+  const nAl = A.frasi.filter((f) => f.alert).length;
+  return `<div class="card"><h3>Sequenze e cambiamenti</h3>
+    <p class="muted" style="margin-top:0">Ogni misurazione è confrontata con i valori abituali della stessa persona nei 7 giorni precedenti. ${nAl ? `<b>${nAl}</b> ${nAl === 1 ? "cosa da notare" : "cose da notare"}, segnate con ▲.` : ""}</p>
+    <ul class="seq">${A.frasi.map((f) => `<li class="${f.alert ? "al" : ""}">${f.alert ? `<b class="tag">Da notare</b>` : ""}${esc(f.t)}</li>`).join("")}</ul>
+    <p class="muted" style="margin:10px 0 0">È una descrizione dei numeri, non una valutazione medica. Per dubbi o sintomi rivolgersi al medico o al centro che segue la persona.</p></div>
+    <div class="card"><h3>Giorno per giorno</h3><p class="muted" style="margin-top:0">In grande i battiti, sotto la pressione.</p>${mappa}</div>`;
+}
+function tabGruppi(D, key, order) {
+  const g = {}; for (const x of D) (g[key(x)] ||= []).push(x);
+  const avg = (a) => Math.round(a.reduce((s, v) => s + v, 0) / a.length);
+  const rows = order.filter((k) => g[k]).map((k) => { const a = g[k], f = a.filter((x) => x.freq); return `<tr><td>${k}</td><td>${a.length}</td><td>${avg(a.map((x) => x.sys))}</td><td>${avg(a.map((x) => x.dia))}</td><td>${f.length ? avg(f.map((x) => x.freq)) : "–"}</td><td>${a.filter((x) => fuori(x).some((t) => t !== "battiti")).length}</td></tr>`; });
+  return `<table><tr><th></th><th>N.</th><th>Massima</th><th>Minima</th><th>Battiti</th><th>Fuori soglia</th></tr>${rows.join("")}</table>`;
+}
+function osservazioni(D) {
+  const o = [];
+  const top = D.reduce((a, b) => (b.sys > a.sys ? b : a)), lowd = D.reduce((a, b) => (b.dia < a.dia ? b : a));
+  o.push(`Massima più alta: <b>${top.sys}/${top.dia}</b> il ${fmtShort(top.date)} alle ${top.ora} (${momento(top)}).`);
+  const alte = D.filter((x) => fuori(x).includes("alta")), basse = D.filter((x) => fuori(x).includes("bassa")), batt = D.filter((x) => fuori(x).includes("battiti"));
+  const dove = (a) => { const c = {}; a.forEach((x) => { const k = x.meal ? PASTI[x.meal].toLowerCase() : "momento non indicato"; c[k] = (c[k] || 0) + 1; }); const e = Object.entries(c).sort((p, q) => q[1] - p[1]); return e[0][1] >= 2 && e[0][1] / a.length >= 0.5 ? ` Capitano soprattutto a ${e[0][0]} (${e[0][1]} su ${a.length}).` : ""; };
+  o.push(alte.length ? `<b>${alte.length}</b> misurazioni su ${D.length} sopra la soglia alta.${dove(alte)}` : `Nessuna misurazione sopra la soglia alta.`);
+  if (basse.length) o.push(`<b>${basse.length}</b> sotto la soglia bassa (la minima più bassa: ${lowd.dia} il ${fmtShort(lowd.date)}).${dove(basse)}`);
+  if (batt.length) o.push(`<b>${batt.length}</b> con battiti fuori dall'intervallo ${imp.freqBassa}–${imp.freqAlta}.${dove(batt)}`);
+  // mattina vs sera
+  const ma = D.filter((x) => x.ora < "11:00"), se = D.filter((x) => x.ora >= "17:00");
+  if (ma.length >= 3 && se.length >= 3) {
+    const a = (v) => Math.round(v.reduce((s, x) => s + x.sys, 0) / v.length), dm = a(se) - a(ma);
+    o.push(Math.abs(dm) >= 8 ? `La massima di sera è in media <b>${Math.abs(dm)} punti ${dm > 0 ? "più alta" : "più bassa"}</b> che al mattino (${a(se)} contro ${a(ma)}).` : `Mattina e sera hanno valori medi simili (massima ${a(ma)} e ${a(se)}).`);
+  }
+  // andamento: prima metà vs seconda metà del periodo
+  if (D.length >= 8) {
+    const half = Math.floor(D.length / 2), a = (v) => Math.round(v.reduce((s, x) => s + x.sys, 0) / v.length);
+    const d1 = a(D.slice(0, half)), d2 = a(D.slice(half));
+    if (Math.abs(d2 - d1) >= 6) o.push(`Nella seconda parte del periodo la massima media è ${d2 > d1 ? "salita" : "scesa"} da ${d1} a ${d2}.`);
+    else o.push(`Andamento stabile nel periodo (massima media ${d1} e poi ${d2}).`);
+  }
+  // rilevazioni saltate
+  const giorni = new Set(D.map((x) => x.date)).size;
+  o.push(`In media ${(D.length / giorni).toFixed(1).replace(".", ",")} misurazioni al giorno.`);
+  return o;
+}
+function chart(el, D, series, soglie, unit) {
+  if (D.length < 2) { el.innerHTML = `<p class="muted">Dati insufficienti.</p>`; return; }
+  const W = 360, H = 200, L = 30, R = 6, T = 8, B = 22;
+  const ts = D.map((x) => new Date(x.date + "T" + x.ora).getTime());
+  const t0 = Math.min(...ts), t1 = Math.max(...ts) || t0 + 1;
+  const vals = D.flatMap((x) => series.map((s) => x[s.k])).concat(soglie);
+  let lo = Math.floor((Math.min(...vals) - 5) / 10) * 10, hi = Math.ceil((Math.max(...vals) + 5) / 10) * 10;
+  const X = (t) => L + ((t - t0) / (t1 - t0 || 1)) * (W - L - R), Y = (v) => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
+  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Grafico ${series.map((x) => x.n).join(" e ")}">`;
+  const step = hi - lo > 100 ? 20 : 10;
+  for (let v = lo; v <= hi; v += step) s += `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)" stroke-width="1"/><text x="${L - 6}" y="${Y(v) + 4}" font-size="11" text-anchor="end" fill="var(--ink2)">${v}</text>`;
+  for (const v of soglie) s += `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--ink2)" stroke-width="1.2" stroke-dasharray="5 4" opacity=".7"/>`;
+  // etichette asse x: giorni
+  const nT = Math.min(6, new Set(D.map((x) => x.date)).size);
+  for (let i = 0; i < nT; i++) { const t = t0 + ((t1 - t0) * i) / Math.max(1, nT - 1); const d = new Date(t); s += `<text x="${X(t)}" y="${H - 6}" font-size="11" text-anchor="middle" fill="var(--ink2)">${d.getDate()}/${d.getMonth() + 1}</text>`; }
+  for (const se of series) {
+    const pts = D.map((x, i) => `${X(ts[i]).toFixed(1)},${Y(x[se.k]).toFixed(1)}`);
+    s += `<polyline points="${pts.join(" ")}" fill="none" stroke="${se.c}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+    D.forEach((x, i) => (s += `<circle cx="${X(ts[i])}" cy="${Y(x[se.k])}" r="4" fill="${se.c}" stroke="var(--card)" stroke-width="2"/>`));
+  }
+  s += `<line id="xh" x1="0" x2="0" y1="${T}" y2="${H - B}" stroke="var(--ink2)" stroke-width="1" style="display:none"/>`;
+  s += `<rect x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}" fill="transparent"/></svg><div class="tip"></div>`;
+  el.innerHTML = s;
+  const svg = el.querySelector("svg"), tip = el.querySelector(".tip"), xh = el.querySelector("#xh");
+  const move = (ev) => {
+    const p = ev.touches ? ev.touches[0] : ev; const r = svg.getBoundingClientRect();
+    const x = ((p.clientX - r.left) / r.width) * W; let k = 0, md = Infinity;
+    ts.forEach((t, i) => { const d = Math.abs(X(t) - x); if (d < md) { md = d; k = i; } });
+    const m = D[k]; xh.setAttribute("x1", X(ts[k])); xh.setAttribute("x2", X(ts[k])); xh.style.display = "";
+    tip.innerHTML = `${fmtShort(m.date)} ${m.ora} · ${series.map((se) => `${se.n.toLowerCase()} <b>${m[se.k]}</b>`).join(" · ")}`;
+    tip.style.display = "block"; tip.style.left = Math.min(r.width - 80, Math.max(80, (X(ts[k]) / W) * r.width)) + "px"; tip.style.top = (Y(Math.max(...series.map((se) => m[se.k]))) / H) * r.height + "px";
+  };
+  svg.addEventListener("pointermove", move); svg.addEventListener("touchstart", move, { passive: true });
+  svg.addEventListener("pointerleave", () => { tip.style.display = "none"; xh.style.display = "none"; });
+}
+
+// ================= ALTRO =================
+function sceltaProfilo() {
+  dialog(`<h2 style="margin-top:0">Profili</h2><p class="muted" style="margin-top:0">Ogni profilo ha misurazioni, soglie e grafia imparata separate.</p>
+    ${profili.map((p) => `<button class="btn ${p.id === attivo ? "" : "sec"}" onclick="caricaProfilo('${p.id}');closeDialog();render()">${esc(p.nome)}${p.id === attivo ? " ✓" : ""}</button>`).join("")}
+    <div class="field" style="margin-top:16px"><label>Nuovo profilo</label><input id="np_nome" placeholder="Nome, es. Nonna Lina"></div>
+    <button class="btn sec" id="np_ok">Crea e usa questo profilo</button><button class="btn sec" onclick="closeDialog()">Chiudi</button>`);
+  $("#np_ok").onclick = () => {
+    const n = $("#np_nome").value.trim(); if (!n) return toast("Scrivi un nome.");
+    const id = "p" + Date.now().toString(36); profili.push({ id, nome: n }); save("dp.profili", profili);
+    caricaProfilo(id); closeDialog(); toast("Profilo creato: " + n); vai("diario");
+  };
+}
+async function eliminaProfilo() {
+  if (profili.length < 2) return toast("È l'unico profilo: crea prima un altro profilo, oppure svuota questo.");
+  if (!(await ask(`Eliminare il profilo «${imp.nome}» con le sue ${misure.length} misurazioni e la grafia imparata? Non si può annullare.`, "Elimina profilo"))) return;
+  const id = attivo; profili = profili.filter((p) => p.id !== id); save("dp.profili", profili);
+  drop("dp.misure." + id); drop("dp.impostazioni." + id); drop("dp.grafia." + id);
+  caricaProfilo(profili[0].id); vai("diario");
+}
+async function svuotaProfilo() {
+  if (!(await ask(`Cancellare tutte le ${misure.length} misurazioni di «${imp.nome}»? La grafia imparata resta. Non si può annullare.`, "Cancella misurazioni"))) return;
+  misure = []; salvaMisure(); vai("diario");
+}
+function vAltro() {
+  $("#view").innerHTML = `<div class="card"><h3>Profilo attivo</h3>
+      <p style="margin:0 0 10px;font-size:19px;font-weight:650">${esc(imp.nome)}</p>
+      <button class="btn" onclick="sceltaProfilo()">Cambia o crea profilo (${profili.length})</button>
+      <button class="btn sec" onclick="svuotaProfilo()">Cancella le misurazioni di questo profilo</button>
+      <button class="btn sec" onclick="eliminaProfilo()">Elimina questo profilo</button></div>
+    <div class="card"><h3>Modulo vuoto</h3><p class="muted" style="margin-top:0">Il foglio da stampare e compilare a mano, da mandare via WhatsApp o mail o da salvare.</p>
+      <button class="btn sec" onclick="condividiModulo()">Condividi o scarica il modulo vuoto</button></div>
+    <div class="card"><h3>Bella copia e condivisione</h3>
+      <div class="field"><label>Periodo</label><select id="x_per"><option value="14">Ultimi 14 giorni</option><option value="30" selected>Ultimi 30 giorni</option><option value="90">Ultimi 3 mesi</option><option value="0">Tutto</option></select></div>
+      ${IN_CLAUDE ? `<p class="notice">In questa anteprima condivisione, stampa e download sono bloccati. Funzionano nella versione installata sul telefono.</p>` : ""}
+      <button class="btn" onclick="condividiPDF()">Condividi PDF (WhatsApp, mail…)</button>
+      <button class="btn sec" onclick="bellaCopia()">Stampa</button>
+      <button class="btn sec" onclick="esportaCSV()">Esporta tabella (CSV)</button></div>
+    <div class="card"><h3>Impostazioni</h3>
+      <div class="field"><label>Nome del profilo (compare sulla bella copia)</label><input id="s_nome" value="${esc(imp.nome)}"></div>
+      <p class="muted" style="margin:0 0 8px">Soglie per evidenziare i valori, da concordare con il medico.</p>
+      <div class="row2"><div class="field"><label>Massima alta da</label><input inputmode="numeric" id="s_sysAlta" value="${imp.sysAlta}"></div><div class="field"><label>Minima alta da</label><input inputmode="numeric" id="s_diaAlta" value="${imp.diaAlta}"></div></div>
+      <div class="row2"><div class="field"><label>Massima bassa fino a</label><input inputmode="numeric" id="s_sysBassa" value="${imp.sysBassa}"></div><div class="field"><label>Minima bassa fino a</label><input inputmode="numeric" id="s_diaBassa" value="${imp.diaBassa}"></div></div>
+      <div class="row2"><div class="field"><label>Battiti alti da</label><input inputmode="numeric" id="s_freqAlta" value="${imp.freqAlta}"></div><div class="field"><label>Battiti bassi fino a</label><input inputmode="numeric" id="s_freqBassa" value="${imp.freqBassa}"></div></div>
+      <button class="btn" onclick="salvaImp()">Salva impostazioni</button></div>
+    <div class="card"><h3>Dati</h3>
+      <p class="muted" style="margin-top:0">I dati sono salvati solo su questo telefono. Fai ogni tanto un backup.</p>
+      <button class="btn sec" onclick="backup()">Salva un backup</button>
+      <button class="btn sec" onclick="$('#fileBak').click()">Ripristina da backup</button>
+      <button class="btn sec" onclick="ask('Dimenticare i ${grafia.length} campioni di grafia imparati?','Azzera').then(ok=>{if(ok){grafia=[];save(K.pers,grafia);if(worker)worker.postMessage({type:'personal',personal:[]});render()}})">Azzera la grafia imparata (${grafia.length})</button></div>
+    <p class="muted" style="text-align:center">Diario pressorio · modulo DP-2S v3</p>`;
+}
+function salvaImp() {
+  const nn = $("#s_nome").value.trim(); if (nn) { imp.nome = nn; profili.find((p) => p.id === attivo).nome = nn; save("dp.profili", profili); }
+  for (const k of ["sysAlta", "diaAlta", "sysBassa", "diaBassa", "freqAlta", "freqBassa"]) { const v = +$("#s_" + k).value; if (v > 0) imp[k] = v; }
+  save(K.imp, imp); toast("Impostazioni salvate"); render();
+}
+function periodoDati(gg) {
+  if (!misure.length) return [];
+  const last = misure[misure.length - 1].date;
+  const from = gg ? new Date(new Date(last + "T12:00") - (gg - 1) * 864e5).toISOString().slice(0, 10) : "0000";
+  return misure.filter((x) => x.date >= from);
+}
+let pdfSequenze = null;
+// ---- PDF minimo (Helvetica, A4), senza librerie: funziona anche offline ----
+function pdfDoc() {
+  const W = 595.28, H = 841.89, pages = []; let cur = null;
+  const enc = (t) => String(t).replace(/→/g, "->").replace(/[\\()]/g, (c) => "\\" + c).replace(/[^\x20-\x7e]/g, (c) => {
+    const m = { "à": 224, "è": 232, "é": 233, "ì": 236, "ò": 242, "ù": 249, "À": 192, "È": 200, "–": 150, "—": 151, "’": 146, "·": 183, "°": 176, "»": 187, "«": 171 }[c];
+    return m ? "\\" + m.toString(8) : "?";
+  });
+  // larghezze Helvetica (1/1000) per i caratteri più comuni, il resto stimato
+  const wd = (t, size, bold) => { let w = 0; for (const c of String(t)) w += /[0-9]/.test(c) ? 556 : /[ il.,:;|'!]/.test(c) ? 260 : /[mwMW]/.test(c) ? 850 : /[A-Z]/.test(c) ? 680 : (bold ? 600 : 540); return (w * size) / 1000; };
+  const api = {
+    W, H,
+    page() { cur = []; pages.push(cur); },
+    text(x, y, t, size = 10, bold = false, align = "left") {
+      if (align === "right") x -= wd(t, size, bold);
+      if (align === "center") x -= wd(t, size, bold) / 2;
+      cur.push(`BT /${bold ? "F2" : "F1"} ${size} Tf ${x.toFixed(2)} ${(H - y).toFixed(2)} Td (${enc(t)}) Tj ET`);
+    },
+    line(x1, y1, x2, y2, w = 0.5, gray = 0.6) { cur.push(`${gray} G ${w} w ${x1.toFixed(2)} ${(H - y1).toFixed(2)} m ${x2.toFixed(2)} ${(H - y2).toFixed(2)} l S`); },
+    rect(x, y, w, h, gray) { cur.push(`${gray} g ${x.toFixed(2)} ${(H - y - h).toFixed(2)} ${w.toFixed(2)} ${h.toFixed(2)} re f 0 g`); },
+    blob() {
+      const objs = [];
+      const add = (o) => (objs.push(o), objs.length);
+      const cat = add(null), pagesId = add(null);
+      const f1 = add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>");
+      const f2 = add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>");
+      const kids = [];
+      for (const pg of pages) {
+        const body = pg.join("\n");
+        const c = add(`<< /Length ${body.length} >>\nstream\n${body}\nendstream`);
+        kids.push(add(`<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 ${f1} 0 R /F2 ${f2} 0 R >> >> /Contents ${c} 0 R >>`));
+      }
+      objs[cat - 1] = `<< /Type /Catalog /Pages ${pagesId} 0 R >>`;
+      objs[pagesId - 1] = `<< /Type /Pages /Kids [${kids.map((k) => k + " 0 R").join(" ")}] /Count ${kids.length} >>`;
+      let out = "%PDF-1.4\n", offs = [];
+      objs.forEach((o, i) => { offs.push(out.length); out += `${i + 1} 0 obj\n${o}\nendobj\n`; });
+      const x = out.length;
+      out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n` + offs.map((o) => String(o).padStart(10, "0") + " 00000 n \n").join("") + `trailer\n<< /Size ${objs.length + 1} /Root ${cat} 0 R >>\nstartxref\n${x}\n%%EOF`;
+      const bytes = new Uint8Array(out.length); for (let i = 0; i < out.length; i++) bytes[i] = out.charCodeAt(i) & 255;
+      return new Blob([bytes], { type: "application/pdf" });
+    },
+  };
+  return api;
+}
+function pdfBellaCopia(D) {
+  const P = pdfDoc(), M = 42, avg = (a) => Math.round(a.reduce((s, v) => s + v, 0) / a.length), fr = D.filter((x) => x.freq);
+  const cols = [[M, "Data", "left"], [M + 98, "Ora", "right"], [M + 150, "Massima", "right"], [M + 200, "Minima", "right"], [M + 250, "Battiti", "right"], [M + 262, "Momento", "left"], [M + 372, "Note", "left"]];
+  const A = frasiPeriodo(D); const FL = {}; A.D.forEach((x) => (FL[x.id] = x.flag));
+  const BREVE = { battiti: "battiti alti", battitiBassi: "battiti bassi", massimaBassa: "massima bassa", massimaAlta: "massima alta", minimaAlta: "minima alta", minimaBassa: "minima bassa", differenza: "differenza ridotta" };
+  const rowH = 17, perPage = 38, nPages = Math.max(1, Math.ceil(D.length / perPage));
+  const giorno = (iso) => { const d = new Date(iso + "T12:00"); return `${["dom", "lun", "mar", "mer", "gio", "ven", "sab"][d.getDay()]} ${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}`; };
+  for (let p = 0; p < nPages; p++) {
+    P.page(); let y = M + 6;
+    if (p === 0) {
+      P.text(M, y + 12, "Diario pressorio" + (imp.nome ? " di " + imp.nome : ""), 17, true); y += 30;
+      P.text(M, y, `Dal ${fmtDay(D[0].date)} al ${fmtDay(D[D.length - 1].date)}  ·  ${D.length} misurazioni`, 10); y += 14;
+      P.text(M, y, "Pressione in mmHg, battiti al minuto. In grassetto i valori fuori dalle soglie o dai valori abituali della persona (vedi Note).", 9); y += 18;
+    }
+    P.rect(M - 4, y - 12, P.W - 2 * M + 8, rowH, 0.9);
+    cols.forEach(([x, t, a]) => P.text(x, y, t, 9.5, true, a)); y += rowH;
+    for (const x of D.slice(p * perPage, (p + 1) * perPage)) {
+      const f = FL[x.id] || [];
+      const bs = f.includes("massimaBassa") || f.includes("massimaAlta") || f.includes("differenza"), bd = f.includes("minimaAlta") || f.includes("minimaBassa") || f.includes("differenza"), bf = f.includes("battiti") || f.includes("battitiBassi");
+      P.text(cols[0][0], y, giorno(x.date), 9.5); P.text(cols[1][0], y, x.ora, 9.5, false, "right");
+      P.text(cols[2][0], y, x.sys, 10, bs, "right"); P.text(cols[3][0], y, x.dia, 10, bd, "right");
+      P.text(cols[4][0], y, x.freq || "", 10, bf, "right"); P.text(cols[5][0], y, momento(x), 9);
+      P.text(cols[6][0], y, f.filter((k) => BREVE[k]).map((k) => BREVE[k]).join(", "), 8);
+      P.line(M - 4, y + 5, P.W - M + 4, y + 5, 0.4, 0.8); y += rowH;
+    }
+    if (p === nPages - 1) {
+      y += 10;
+      P.text(M, y, `Medie del periodo: massima ${avg(D.map((x) => x.sys))}, minima ${avg(D.map((x) => x.dia))}${fr.length ? `, frequenza ${avg(fr.map((x) => x.freq))}` : ""}.`, 10.5, true); y += 15;
+      P.text(M, y, `Soglie usate: alta da ${imp.sysAlta}/${imp.diaAlta}, bassa fino a ${imp.sysBassa}/${imp.diaBassa}, battiti fuori da ${imp.freqBassa}–${imp.freqAlta}. "Sopra/sotto il solito": rispetto ai 7 giorni precedenti.`, 8.5);
+      pdfSequenze = A.frasi;
+    }
+    P.text(P.W - M, P.H - 24, `Pagina ${p + 1} di ${nPages + 1}`, 8, false, "right");
+  }
+  // pagina finale: sequenze rilevate (testo a capo)
+  P.page(); let y = M + 18;
+  P.text(P.W - M, P.H - 24, `Pagina ${nPages + 1} di ${nPages + 1}`, 8, false, "right");
+  P.text(M, y, "Sequenze rilevate nei dati", 14, true); y += 18;
+  P.text(M, y, "Descrizione automatica dei numeri, non una valutazione medica. Con » le cose da notare.", 9); y += 22;
+  const wrap = (t, n) => { const w = String(t).split(" "), out = []; let l = ""; for (const p of w) { if ((l + " " + p).length > n) { out.push(l); l = p; } else l = l ? l + " " + p : p; } if (l) out.push(l); return out; };
+  for (const f of A.frasi) {
+    const lines = wrap(f.t, 92);
+    lines.forEach((l, i) => { if (i === 0) P.text(M, y, f.alert ? "»" : "·", 10, true); P.text(M + 14, y, l, 10, !!f.alert && i === 0 && false); y += 14; });
+    y += 5; if (y > P.H - 60) { P.page(); y = M + 18; }
+  }
+  return P.blob();
+}
+async function condividiPDF() {
+  const D = periodoDati(+$("#x_per").value); if (!D.length) return toast("Nessuna misurazione nel periodo.");
+  const nome = `Diario pressorio ${imp.nome ? imp.nome + " " : ""}${fmtShort(D[0].date)}-${fmtShort(D[D.length - 1].date)}`.replace(/\//g, "-").replace(/[^\w\- ]+/g, "") + ".pdf";
+  return condividiFile(new File([pdfBellaCopia(D)], nome, { type: "application/pdf" }), "Diario pressorio");
+}
+async function condividiModulo() {
+  const b = atob($("#modulo-b64").textContent.trim()), u = new Uint8Array(b.length);
+  for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i);
+  return condividiFile(new File([u], "Diario pressorio - modulo da stampare.pdf", { type: "application/pdf" }), "Modulo diario pressorio");
+}
+async function condividiFile(file, title) {
+  const nome = file.name;
+  try {
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title }); return; }
+  } catch (e) { if (e && e.name === "AbortError") return; }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = nome; document.body.appendChild(a); a.click(); a.remove();
+  toast("PDF scaricato: lo trovi nei download.");
+}
+function bellaCopia() {
+  const D = periodoDati(+$("#x_per").value); if (!D.length) return toast("Nessuna misurazione nel periodo.");
+  const avg = (a) => Math.round(a.reduce((s, v) => s + v, 0) / a.length), fr = D.filter((x) => x.freq);
+  $("#print").innerHTML = `<h1>Diario pressorio${imp.nome ? " di " + esc(imp.nome) : ""}</h1>
+    <div class="meta">Dal ${fmtDay(D[0].date)} al ${fmtDay(D[D.length - 1].date)} · ${D.length} misurazioni · pressione in mmHg, frequenza in battiti al minuto</div>
+    <table><tr><th>Data</th><th>Ora</th><th>Massima</th><th>Minima</th><th>Frequenza</th><th>Momento</th></tr>
+    ${D.map((x) => `<tr class="${fuori(x).length ? "alto" : ""}"><td>${fmtShort(x.date)}/${x.date.slice(0, 4)}</td><td>${x.ora}</td><td>${x.sys}</td><td>${x.dia}</td><td>${x.freq || ""}</td><td>${momento(x)}</td></tr>`).join("")}</table>
+    <div class="sum">Medie del periodo: massima <b>${avg(D.map((x) => x.sys))}</b>, minima <b>${avg(D.map((x) => x.dia))}</b>${fr.length ? `, frequenza <b>${avg(fr.map((x) => x.freq))}</b>` : ""}. In grassetto le righe fuori dalle soglie impostate (${imp.sysAlta}/${imp.diaAlta} alta, ${imp.sysBassa}/${imp.diaBassa} bassa, battiti ${imp.freqBassa}–${imp.freqAlta}).</div>`;
+  window.print();
+}
+function download(name, text, type) { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; document.body.appendChild(a); a.click(); a.remove(); }
+function esportaCSV() {
+  const D = periodoDati(+$("#x_per").value);
+  const csv = "Data;Ora;Massima;Minima;Frequenza;Prima/Dopo;Pasto\n" + D.map((x) => [x.date.split("-").reverse().join("/"), x.ora, x.sys, x.dia, x.freq || "", x.timing || "", x.meal || ""].join(";")).join("\n");
+  download("diario-pressorio.csv", "﻿" + csv, "text/csv");
+}
+function backup() { download(`diario-pressorio-${(imp.nome || "profilo").replace(/[^\w]+/g, "-")}-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify({ v: 1, misure, imp, grafia }), "application/json"); }
+$("#fileBak").addEventListener("change", async (e) => {
+  const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+  try { const j = JSON.parse(await f.text()); if (!Array.isArray(j.misure)) throw 0;
+    if (!(await ask(`Ripristinare ${j.misure.length} misurazioni nel profilo «${imp.nome}»? Quelle attuali di questo profilo verranno sostituite.`, "Ripristina"))) return;
+    misure = j.misure; salvaMisure(); if (j.imp) { const nome = imp.nome; imp = Object.assign(imp, j.imp, { nome }); save(K.imp, imp); } if (j.grafia) { grafia = j.grafia; save(K.pers, grafia); if (worker) worker.postMessage({ type: "personal", personal: grafia }); }
+    toast("Backup ripristinato"); vai("diario");
+  } catch (err) { toast("File di backup non valido."); }
+});
+
+// ================= avvio =================
+if ("serviceWorker" in navigator && location.protocol === "https:" && !/claudeusercontent|claude\.ai/.test(location.host)) navigator.serviceWorker.register("sw.js").catch(() => {});
+render();
+</script>
+</body>
+</html>
