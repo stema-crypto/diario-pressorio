@@ -3,7 +3,7 @@
  "short_name": "Pressione",
  "start_url": "./",
  "display": "standalone",
- "background_color": "#f4f2ee",
+ "background_color": "#f6f4ef",
  "theme_color": "#1f3b4d",
  "lang": "it",
  "share_target": {
