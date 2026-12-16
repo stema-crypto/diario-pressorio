@@ -20,6 +20,7 @@ sorgenti/
   app/src/app.html       interfaccia (HTML+CSS+JS); build.py sostituisce __CORE__, __WEIGHTS__, __ANALISI__, __MODULO__
   app/src/dp-analisi.js  lettura delle sequenze
   app/src/modulo.pdf     modulo vuoto incorporato
+  app/src/source-sans-3.woff2   carattere Source Sans 3 (SIL OFL) incorporato nella build (__FONT__)
   app/build.py           assembla sorgenti/app/dist/ (qui il nome cache del service worker, dp-vN)
   app/*_test.py, e2e*.py test Playwright
   ocr/dp-core.js         motore di lettura (raddrizzamento, griglia, segmentazione, CNN, grafia personale)

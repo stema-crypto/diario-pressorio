@@ -9,119 +9,158 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-192.png">
 <title>Diario pressorio</title>
+<script>try{const a=JSON.parse(localStorage.getItem("dp.aspetto")||"{}");if(a.tema)document.documentElement.dataset.tema=a.tema;if(a.testo)document.documentElement.dataset.testo=a.testo;}catch(e){}</script>
 <meta name="claude:search" content="App per il diario della pressione: fotografi il modulo cartaceo compilato a mano e l'app legge data, ora, massima, minima e battiti, poi li fai controllare e correggere. Tiene lo storico sul telefono, mostra grafici, medie e valori fuori soglia, e prepara una bella copia da stampare. Simile a un diario pressorio o a un registro della pressione arteriosa.">
 <style>
+/* Source Sans 3 (SIL Open Font License), incorporato: funziona anche senza internet */
+@font-face{font-family:"Source Sans 3";font-weight:200 900;font-display:swap;src:url(data:font/woff2;base64,__FONT__) format("woff2")}
 :root{
-  --bg:#f4f2ee; --card:#ffffff; --ink:#191919; --ink2:#5f5f5f; --line:#e2dfd8;
-  --accent:#1f3b4d; --accent2:#2d5a73; --warn:#b85c00; --warnbg:#fff1df; --ok:#2e7d4f;
+  --bg:#f6f4ef; --card:#ffffff; --ink:#141414; --ink2:#3f3f3f; --line:#cfc9bd;
+  --accent:#1f3b4d; --accent2:#2d5a73; --accent-t:#dde8ef; --on-accent:#fff; --hdr:#1f3b4d;
+  --warn:#9a4300; --warnbg:#ffecd6; --ok:#2e7d4f;
+  --fb:#f7c59f; --fb-ink:#191919; --fb-sub:#4a3a2e; --fb-df:#8a3d00;
   --series-1:#257de0; --series-2:#f47230; --series-3:#00b894;
-  --r:14px;
+  --r:18px; --z:1;
+}
+/* tema scuro: automatico (dal telefono) oppure scelto in Altro → Aspetto */
+html[data-tema=scuro]{
+  --bg:#111; --card:#1d1d1d; --ink:#f6f6f6; --ink2:#cfcfcf; --line:#4a4a4a;
+  --accent:#a9cfe4; --accent2:#7fb0cc; --accent-t:#23394a; --on-accent:#111; --hdr:#1d2c35;
+  --warn:#ffbf75; --warnbg:#3b2610; --ok:#6fcf97;
+  --fb:#8a4518; --fb-ink:#fff; --fb-sub:#f2dccb; --fb-df:#ffd2a1;
+  --series-1:#338ced; --series-2:#e76624; --series-3:#00a888; color-scheme:dark;
 }
 @media (prefers-color-scheme: dark){
-  :root{ --bg:#141414; --card:#1f1f1f; --ink:#efefef; --ink2:#a5a5a5; --line:#333;
-    --accent:#9cc3d9; --accent2:#7fb0cc; --warn:#ffb25e; --warnbg:#3a2a16; --ok:#6fcf97;
-    --series-1:#338ced; --series-2:#e76624; --series-3:#00a888; }
+  html:not([data-tema=chiaro]){
+    --bg:#111; --card:#1d1d1d; --ink:#f6f6f6; --ink2:#cfcfcf; --line:#4a4a4a;
+    --accent:#a9cfe4; --accent2:#7fb0cc; --accent-t:#23394a; --on-accent:#111; --hdr:#1d2c35;
+    --warn:#ffbf75; --warnbg:#3b2610; --ok:#6fcf97;
+    --fb:#8a4518; --fb-ink:#fff; --fb-sub:#f2dccb; --fb-df:#ffd2a1;
+    --series-1:#338ced; --series-2:#e76624; --series-3:#00a888; color-scheme:dark;
+  }
 }
+/* grandezza del testo: Altro → Aspetto */
+html[data-testo=normale]{--z:.88}
+html[data-testo=enorme]{--z:1.2}
 *{box-sizing:border-box}
-html,body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
-header{position:sticky;top:0;z-index:5;background:var(--accent);color:#fff;padding:calc(env(safe-area-inset-top) + 12px) 18px 12px}
-@media (prefers-color-scheme: dark){header{background:#1d2c35}}
-header h1{margin:0;font-size:20px;font-weight:650;letter-spacing:.2px}
-header .sub{font-size:13px;opacity:.8}
-main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:760px;margin:0 auto}
-nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:6}
-nav button{flex:1;border:0;background:none;color:var(--ink2);font-size:13px;padding:9px 0 10px;display:flex;flex-direction:column;align-items:center;gap:2px}
-nav button svg{width:24px;height:24px}
-nav button.on{color:var(--accent);font-weight:600}
-.card{background:var(--card);border-radius:var(--r);padding:16px;margin-bottom:12px;border:1px solid var(--line)}
-h2{font-size:18px;margin:4px 2px 10px}
-h3{font-size:15px;margin:0 0 8px;color:var(--ink2);font-weight:600;text-transform:uppercase;letter-spacing:.4px}
-.btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;border:0;border-radius:12px;padding:15px 16px;font-size:17px;font-weight:600;background:var(--accent);color:#fff;cursor:pointer}
-@media (prefers-color-scheme: dark){.btn{color:#111}}
-.btn.sec{background:transparent;color:var(--accent);border:1.5px solid var(--accent)}
-.btn.small{width:auto;padding:9px 14px;font-size:15px}
-.btn+.btn{margin-top:10px}
-.muted{color:var(--ink2);font-size:14px}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:calc(21px * var(--z))/1.5 "Source Sans 3",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
+button,input,select,textarea{font-family:inherit}
+:focus-visible{outline:3px solid #e07b00;outline-offset:3px}
+@media (prefers-reduced-motion: reduce){*{animation:none!important;transition:none!important}}
+header{position:sticky;top:0;z-index:5;background:var(--hdr);color:#fff;padding:calc(env(safe-area-inset-top) + 14px) 20px 14px}
+header h1{margin:0;font-size:calc(25px * var(--z));font-weight:700;letter-spacing:.2px}
+header .sub{font-size:calc(19px * var(--z));opacity:.95}
+main{padding:16px 16px calc(180px + env(safe-area-inset-bottom));max-width:760px;margin:0 auto}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;gap:4px;background:var(--card);border-top:1.5px solid var(--line);padding:6px 6px calc(6px + env(safe-area-inset-bottom));z-index:6}
+nav button{flex:1;border:0;background:none;color:var(--ink2);font-size:calc(17px * var(--z));padding:8px 0;border-radius:14px;display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer}
+nav button svg{width:28px;height:28px}
+nav button.on{background:var(--accent-t);color:var(--accent);font-weight:700}
+.card{background:var(--card);border-radius:var(--r);padding:20px;margin-bottom:12px;border:1.5px solid var(--line)}
+h2{font-size:calc(25px * var(--z));margin:4px 2px 10px;line-height:1.25}
+h3{font-size:calc(21px * var(--z));margin:0 0 10px;color:var(--ink);font-weight:700}
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:62px;border:0;border-radius:16px;padding:14px 16px;font-size:calc(21px * var(--z));font-weight:700;background:var(--accent);color:var(--on-accent);cursor:pointer;text-align:center}
+.btn.sec{background:transparent;color:var(--accent);border:2px solid var(--accent)}
+.btn.small{width:auto;min-height:48px;padding:9px 14px;font-size:calc(18px * var(--z))}
+.btn+.btn{margin-top:12px}
+.muted{color:var(--ink2);font-size:calc(19px * var(--z))}
 .empty{text-align:center;padding:36px 16px;color:var(--ink2)}
-.day{margin:14px 2px 6px;font-weight:650;font-size:15px;color:var(--ink2)}
-.meas{display:flex;align-items:center;gap:10px;padding:12px 14px;background:var(--card);border:1px solid var(--line);border-radius:12px;margin-bottom:6px}
-.meas .t{width:52px;color:var(--ink2);font-size:15px}
-.meas .v{font-size:21px;font-weight:650;font-variant-numeric:tabular-nums}
-.meas .v small{font-size:14px;font-weight:500;color:var(--ink2)}
-.meas .m{flex:1;font-size:14px;color:var(--ink2)}
-.meas .f{font-variant-numeric:tabular-nums;color:var(--ink2);font-size:15px}
-.flag{display:inline-block;font-size:12px;font-weight:650;padding:2px 7px;border-radius:20px;background:var(--warnbg);color:var(--warn);margin-left:4px}
-.fab{position:fixed;right:18px;bottom:calc(78px + env(safe-area-inset-bottom));width:56px;height:56px;border-radius:50%;border:0;background:var(--accent);color:#fff;font-size:30px;box-shadow:0 4px 14px rgba(0,0,0,.25);z-index:4}
-@media (prefers-color-scheme: dark){.fab{color:#111}}
+.day{margin:22px 4px 10px;font-weight:700;font-size:calc(21px * var(--z));color:var(--ink)}
+.day::first-letter{text-transform:uppercase}
+/* una misurazione nel diario */
+.mx{background:var(--card);border:1.5px solid var(--line);border-radius:18px;padding:14px 12px 16px;margin-bottom:10px;cursor:pointer}
+.mx .top{text-align:center;font-size:calc(19px * var(--z));color:var(--ink2);margin-bottom:6px}
+.mx .top b{color:var(--ink);font-size:calc(21px * var(--z))}
+.tre{display:grid;grid-template-columns:1fr 1fr 1fr}
+.tre>div{display:flex;flex-direction:column;align-items:center;text-align:center;padding:2px 4px}
+.tre>div+div{border-left:1.5px solid var(--line)}
+.tre span,.tre em{font-size:calc(19px * var(--z));color:var(--ink2);font-style:normal}
+.tre strong{font-size:calc(40px * var(--z));line-height:1.1;font-variant-numeric:tabular-nums}
+.nota{display:flex;gap:8px;align-items:flex-start;justify-content:center;margin-top:12px;background:var(--warnbg);color:var(--warn);border-radius:12px;padding:10px 12px;font-size:calc(19px * var(--z));font-weight:700;text-align:left}
+.nota svg{flex:none;width:24px;height:24px;margin-top:1px}
+.flag{display:inline-block;font-size:calc(16px * var(--z));font-weight:700;padding:3px 10px;border-radius:20px;background:var(--warnbg);color:var(--warn);margin-left:4px}
+.fab{position:fixed;right:18px;bottom:calc(96px + env(safe-area-inset-bottom));height:64px;padding:0 24px;border-radius:32px;border:0;background:var(--accent);color:var(--on-accent);font-size:calc(21px * var(--z));font-weight:700;display:flex;align-items:center;gap:6px;box-shadow:0 4px 14px rgba(0,0,0,.25);z-index:4;cursor:pointer}
+.fab svg{width:26px;height:26px}
 /* verifica */
-.rv{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:10px;margin-bottom:12px}
+.rv{background:var(--card);border:1.5px solid var(--line);border-radius:var(--r);padding:12px;margin-bottom:12px}
 .rv.off{opacity:.45}
 .rv .grid{display:grid;gap:8px;margin-top:8px}.rv .g2{grid-template-columns:1fr 1fr}.rv .g3{grid-template-columns:1fr 1fr 1fr}
 .rv .crop{width:100%;height:52px;object-fit:contain;border-radius:6px;display:block;background:transparent;margin-bottom:4px}
 .rv .boxcrop{max-width:260px;height:auto;margin:10px auto 0}
-.rv label{font-size:11px;color:var(--ink2);display:block;text-align:center;margin-bottom:2px}
-.rv input{width:100%;font-size:19px;padding:9px 4px;text-align:center;border:1.5px solid var(--line);border-radius:9px;background:var(--bg);color:var(--ink);font-variant-numeric:tabular-nums}
+.rv label{font-size:calc(16px * var(--z));color:var(--ink2);display:block;text-align:center;margin-bottom:2px}
+.rv input{width:100%;min-width:0;font-size:calc(22px * var(--z));padding:10px 4px;text-align:center;border:2px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font-variant-numeric:tabular-nums}
 .rv input.dubbio{border-color:var(--warn);background:var(--warnbg)}
-.seg{display:flex;gap:4px;margin-top:8px;flex-wrap:wrap}
-.seg button{flex:1;min-width:0;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);border-radius:9px;padding:9px 2px;font-size:14px}
-.seg button.on{background:var(--accent);border-color:var(--accent);color:#fff}
-@media (prefers-color-scheme: dark){.seg button.on{color:#111}}
+.seg{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+.seg button{flex:1;min-width:0;min-height:52px;border:2px solid var(--line);background:var(--card);color:var(--ink);border-radius:14px;padding:10px 4px;font-size:calc(19px * var(--z));cursor:pointer}
+.seg button.on{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:700}
 .seg.dubbio button{border-color:var(--warn)}
-.rvhead{display:flex;justify-content:space-between;align-items:center;font-size:14px;color:var(--ink2);margin-bottom:6px}
-.rvhead button{border:0;background:none;color:var(--ink2);font-size:14px;text-decoration:underline}
-.sticky-save{position:sticky;bottom:calc(70px + env(safe-area-inset-bottom));padding-top:6px}
-.notice{background:var(--warnbg);color:var(--warn);border-radius:12px;padding:12px 14px;font-size:15px;margin-bottom:12px}
+.rvhead{display:flex;justify-content:space-between;align-items:center;font-size:calc(18px * var(--z));color:var(--ink2);margin-bottom:6px}
+.rvhead button{border:0;background:none;color:var(--accent);font-size:calc(18px * var(--z));text-decoration:underline;min-height:44px;cursor:pointer}
+.sticky-save{position:sticky;bottom:calc(86px + env(safe-area-inset-bottom));padding-top:6px}
+.notice{background:var(--warnbg);color:var(--warn);border-radius:12px;padding:12px 14px;font-size:calc(19px * var(--z));margin-bottom:12px}
 /* analisi */
-.chips{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}
-.chips button{border:1.5px solid var(--line);background:var(--card);color:var(--ink);border-radius:20px;padding:7px 14px;font-size:15px}
-.chips button.on{background:var(--accent);border-color:var(--accent);color:#fff}
-@media (prefers-color-scheme: dark){.chips button.on{color:#111}}
-.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
-.tile{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 10px}
-.tile .k{font-size:12px;color:var(--ink2)}
-.tile .n{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.15}
-.tile .s{font-size:12px;color:var(--ink2)}
+.chips{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
+.chips button{border:2px solid var(--line);background:var(--card);color:var(--ink);border-radius:24px;padding:8px 6px;min-height:52px;font-size:calc(19px * var(--z));cursor:pointer}
+.chips button.on{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:700}
+.chips .cal{grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:8px}
+.chips .cal svg{width:22px;height:22px}
+.pdate{display:grid;grid-template-columns:1fr;gap:10px;margin:-4px 0 12px}
+.pbar{position:sticky;top:var(--hh,84px);z-index:4;background:var(--card);border:2px solid var(--accent);border-radius:18px;padding:8px;margin-bottom:12px;display:flex;align-items:center;gap:6px;box-shadow:0 4px 14px rgba(0,0,0,.08)}
+.pbar .lbl{flex:1;text-align:center;font-weight:700;font-size:calc(21px * var(--z));line-height:1.25}
+.pbar .lbl small{display:block;font-weight:400;font-size:calc(17px * var(--z));color:var(--ink2)}
+.pbar button{flex:none;width:56px;height:56px;border-radius:14px;border:2px solid var(--line);background:var(--bg);color:var(--ink);display:flex;align-items:center;justify-content:center;cursor:pointer}
+.pbar button:disabled{opacity:.3;cursor:default}
+.pbar button svg{width:26px;height:26px}
+.medie{padding-left:8px;padding-right:8px}
+.medie h3{text-align:center}
+.medie em{font-size:calc(17px * var(--z))}
 table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
-th,td{text-align:right;padding:7px 6px;border-bottom:1px solid var(--line);font-size:15px}
+th,td{text-align:center;padding:9px 4px;border-bottom:1px solid var(--line);font-size:calc(18px * var(--z))}
 th:first-child,td:first-child{text-align:left}
-th{font-size:12px;color:var(--ink2);font-weight:600}
+th{font-size:calc(15px * var(--z));color:var(--ink2);font-weight:700}
 .chart{position:relative}
-.chart svg{width:100%;height:auto;display:block;overflow:visible}
-.chart .tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13px;padding:6px 9px;border-radius:8px;white-space:nowrap;transform:translate(-50%,-110%);display:none}
-.legend{display:flex;gap:14px;font-size:13px;color:var(--ink2);margin:2px 0 6px}
-.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}
-ul.facts{margin:0;padding-left:20px}
+.chart svg{width:100%;height:auto;display:block;overflow:visible;touch-action:pan-y}
+.chart .tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--bg);font-size:calc(17px * var(--z));padding:8px 12px;border-radius:10px;white-space:nowrap;transform:translate(-50%,-110%);display:none}
+.legend{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:calc(19px * var(--z));color:var(--ink);margin:2px 0 8px}
+.legend span{white-space:nowrap}
+.legend .nt{white-space:normal;flex-basis:100%;color:var(--ink2);font-size:calc(17px * var(--z))}
+.legend i{display:inline-block;width:14px;height:14px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+ul.facts{margin:0;padding-left:22px}
 ul.seq{list-style:none;margin:0;padding:0}
-ul.seq li{padding:8px 0 8px 26px;border-bottom:1px solid var(--line);position:relative;font-size:16px}
+ul.seq li{padding:10px 0 10px 28px;border-bottom:1px solid var(--line);position:relative;font-size:calc(19px * var(--z))}
 ul.seq li:last-child{border-bottom:0}
 ul.seq li::before{content:"·";position:absolute;left:8px;color:var(--ink2);font-weight:700}
-ul.seq li.al::before{content:"▲";left:4px;font-size:12px;top:11px;color:var(--warn)}
-ul.seq li.al b.tag{font-size:12px;color:var(--warn);font-weight:650;margin-right:4px}
+ul.seq li.al::before{content:"▲";left:4px;font-size:calc(14px * var(--z));top:14px;color:var(--warn)}
+ul.seq li.al b.tag{font-size:calc(16px * var(--z));color:var(--warn);font-weight:700;margin-right:4px}
 .mappa{display:grid;grid-template-columns:62px repeat(3,minmax(0,1fr));gap:4px;font-variant-numeric:tabular-nums}
-.mappa .h{font-size:12px;color:var(--ink2);text-align:center;padding-bottom:2px}
-.mappa .d{font-size:13px;color:var(--ink2);align-self:center}
-.mappa .c{background:var(--bg);border-radius:8px;padding:5px 4px;text-align:center;min-height:42px;display:flex;flex-direction:column;justify-content:center;gap:3px;border:1.5px solid transparent}
+.mappa .h{font-size:calc(15px * var(--z));color:var(--ink2);text-align:center;padding-bottom:2px}
+.mappa .d{font-size:calc(16px * var(--z));color:var(--ink2);align-self:center}
+.mappa .c{background:var(--bg);border-radius:8px;padding:5px 4px;text-align:center;min-height:46px;display:flex;flex-direction:column;justify-content:center;gap:3px;border:1.5px solid transparent}
 .mappa .m{line-height:1.1;padding:3px 2px;border-radius:6px;border:2px solid transparent}
-.mappa .m b{font-size:16px}
-.mappa .m span{display:block;font-size:11px;color:var(--ink2)}
-.mappa .fb{background:#f7c59f;color:#191919}
-.mappa .fb span{color:#4a3a2e}
+.mappa .m b{font-size:calc(19px * var(--z))}
+.mappa .m span{display:block;font-size:calc(14px * var(--z));color:var(--ink2)}
+.mappa .fb{background:var(--fb);color:var(--fb-ink)}
+.mappa .fb span{color:var(--fb-sub)}
 .mappa .df{border:2px dashed var(--warn)}
-.mappa .fb.df{border-color:#8a3d00}
-@media (prefers-color-scheme: dark){.mappa .fb{background:#8a4518;color:#fff}.mappa .fb span{color:#f2dccb}.mappa .fb.df{border-color:#ffd2a1}}
-.leg2{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:var(--ink2);margin-top:8px}
-.leg2 i{display:inline-block;width:14px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:4px}
-ul.facts li{margin-bottom:6px}
+.mappa .fb.df{border-color:var(--fb-df)}
+.leg2{display:flex;flex-wrap:wrap;gap:8px 14px;font-size:calc(16px * var(--z));color:var(--ink2);margin-top:10px}
+.leg2 i{display:inline-block;width:16px;height:14px;border-radius:3px;vertical-align:-1px;margin-right:5px}
+ul.facts li{margin-bottom:8px;font-size:calc(19px * var(--z))}
 .field{margin-bottom:12px}
-.field label{display:block;font-size:14px;color:var(--ink2);margin-bottom:4px}
-.field input,.field select{width:100%;font-size:17px;padding:11px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
+.field label{display:block;font-size:calc(19px * var(--z));color:var(--ink);font-weight:700;margin-bottom:4px}
+.field input,.field select{width:100%;min-width:0;min-height:58px;font-size:calc(22px * var(--z));padding:12px;border:2px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink)}
 .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.overlay{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;z-index:20;padding:20px}
+.row2>*{min-width:0}
+.row2.uno{grid-template-columns:1fr;gap:0}
+.opz{display:flex;gap:8px;margin-bottom:16px}
+.opz button{flex:1;min-height:64px;border:2px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);font-weight:700;font-size:calc(19px * var(--z));cursor:pointer}
+.opz button.on{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.opz .t1{font-size:calc(17px * var(--z))}.opz .t2{font-size:calc(21px * var(--z))}.opz .t3{font-size:calc(25px * var(--z))}
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;z-index:20;padding:16px}
 .overlay.on{display:flex}
-.dialog{background:var(--card);border-radius:18px;padding:20px;width:100%;max-width:440px;max-height:90vh;overflow:auto}
+.dialog{background:var(--card);border-radius:22px;padding:22px;width:100%;max-width:460px;max-height:92vh;overflow:auto}
 .spinner{width:42px;height:42px;border:4px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:sp 1s linear infinite;margin:6px auto 14px}
 @keyframes sp{to{transform:rotate(360deg)}}
-.bar{height:8px;background:var(--line);border-radius:8px;overflow:hidden}
+.bar{height:10px;background:var(--line);border-radius:8px;overflow:hidden}
 .bar>div{height:100%;background:var(--accent);width:0;transition:width .2s}
 /* stampa bella copia */
 #print{display:none}
@@ -143,10 +182,10 @@ ul.facts li{margin-bottom:6px}
 <body>
 <header><button id="hprof" onclick="sceltaProfilo()" style="all:unset;cursor:pointer;display:block"><h1 id="htitle">Diario pressorio</h1><div class="sub" id="hsub"></div></button></header>
 <main id="view"></main>
-<button class="fab" id="fab" aria-label="Aggiungi a mano" style="width:auto;border-radius:28px;padding:0 20px;font-size:17px;font-weight:600">+ A mano</button>
+<button class="fab" id="fab" aria-label="Aggiungi una misurazione a mano"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Aggiungi</button>
 <nav>
   <button data-v="diario" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>Diario</button>
-  <button data-v="scansiona"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3.2"/></svg>Leggi foglio</button>
+  <button data-v="scansiona"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3.2"/></svg>Foto foglio</button>
   <button data-v="analisi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19h16"/><path d="M5 15l4-5 4 3 6-7"/></svg>Analisi</button>
   <button data-v="altro"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg>Altro</button>
 </nav>
@@ -242,11 +281,11 @@ function fuori(x) {
   if (x.freq && (x.freq >= imp.freqAlta || x.freq <= imp.freqBassa)) f.push("battiti");
   return f;
 }
-let toastT; function toast(msg) { let t = $("#toast"); if (!t) { t = document.createElement("div"); t.id = "toast"; t.style.cssText = "position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:15px;z-index:30;max-width:90%;text-align:center"; document.body.appendChild(t); } t.textContent = msg; t.style.display = "block"; clearTimeout(toastT); toastT = setTimeout(() => (t.style.display = "none"), 3200); }
+let toastT; function toast(msg) { let t = $("#toast"); if (!t) { t = document.createElement("div"); t.id = "toast"; t.style.cssText = "position:fixed;left:50%;bottom:calc(100px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:calc(18px * var(--z));z-index:30;max-width:90%;text-align:center"; document.body.appendChild(t); } t.textContent = msg; t.style.display = "block"; clearTimeout(toastT); toastT = setTimeout(() => (t.style.display = "none"), 3200); }
 function dialog(html) { $("#dlg").innerHTML = html; $("#ov").classList.add("on"); }
 function ask(msg, yes = "Sì", no = "Annulla") {
   return new Promise((res) => {
-    dialog(`<p style="font-size:18px;margin-top:0">${esc(msg)}</p><button class="btn" id="q_y">${esc(yes)}</button><button class="btn sec" id="q_n">${esc(no)}</button>`);
+    dialog(`<p style="font-size:calc(21px * var(--z));margin-top:0">${esc(msg)}</p><button class="btn" id="q_y">${esc(yes)}</button><button class="btn sec" id="q_n">${esc(no)}</button>`);
     $("#q_y").onclick = () => { closeDialog(); res(true); }; $("#q_n").onclick = () => { closeDialog(); res(false); };
   });
 }
@@ -333,14 +372,16 @@ let vista = "diario";
 document.querySelectorAll("nav button").forEach((b) => b.addEventListener("click", () => vai(b.dataset.v)));
 function vai(v) { vista = v; document.querySelectorAll("nav button").forEach((b) => b.classList.toggle("on", b.dataset.v === v)); $("#fab").style.display = v === "diario" ? "" : "none"; render(); window.scrollTo(0, 0); }
 function render() {
+  document.documentElement.style.setProperty("--hh", $("header").offsetHeight + "px");
   $("#hsub").textContent = (imp.nome ? imp.nome : "") + (profili.length > 1 ? "  ·  cambia profilo ▾" : "");
   ({ diario: vDiario, scansiona: vScansiona, verifica: vVerifica, analisi: vAnalisi, altro: vAltro, ai: vAI })[vista]();
 }
 
 // ================= DIARIO =================
+const ICO_AVVISO = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 3 2 20h20L12 3z"/><path d="M12 10v4M12 17.5v.5"/></svg>`;
 function vDiario() {
   if (!misure.length) {
-    $("#view").innerHTML = `<div class="card empty"><p style="font-size:19px;margin-top:0">Nessuna misurazione ancora.</p>
+    $("#view").innerHTML = `<div class="card empty"><p style="font-size:calc(23px * var(--z));margin-top:0">Nessuna misurazione ancora.</p>
       <p>Fotografa un foglio del diario compilato oppure aggiungi una misurazione a mano.</p>
       <button class="btn" onclick="vai('scansiona')">Leggi un foglio</button>
       <button class="btn sec" onclick="editMisura(null)">Aggiungi a mano</button></div>`;
@@ -350,15 +391,15 @@ function vDiario() {
   const FL = {}; try { for (const x of DPAnalisi.analizza(misure, imp).D) FL[x.id] = DPAnalisi.nota(x); } catch (e) {}
   for (const x of misure) (byDay[x.date] ||= []).push(x);
   const days = Object.keys(byDay).sort().reverse();
-  let h = `<p class="muted" style="margin:0 2px 4px">${misure.length} misurazioni${profili.length > 1 ? " di " + esc(imp.nome) : ""}. Tocca una riga per modificarla.</p>`;
+  let h = `<p class="muted" style="margin:0 4px 4px">${misure.length} misurazioni${profili.length > 1 ? " di " + esc(imp.nome) : ""}. Tocca una misurazione per correggerla.</p>`;
   for (const d of days) {
     h += `<div class="day">${fmtDay(d)}</div>`;
     for (const x of byDay[d].sort((a, b) => a.ora.localeCompare(b.ora))) {
-      const f = fuori(x);
-      h += `<div class="meas" onclick="editMisura('${x.id}')"><div class="t">${esc(x.ora)}</div>
-        <div class="v">${x.sys}<small>/</small>${x.dia}</div>
-        <div class="m">${esc(momento(x))}${FL[x.id] ? `<br><span class="flag" style="margin:2px 0 0">${esc(FL[x.id])}</span>` : ""}</div>
-        <div class="f">${x.freq ? "♥ " + x.freq : ""}</div></div>`;
+      const n = FL[x.id];
+      h += `<div class="mx" role="button" tabindex="0" onclick="editMisura('${x.id}')" onkeydown="if(event.key==='Enter')editMisura('${x.id}')">
+        <div class="top"><b>${esc(x.ora)}</b> · ${esc(momento(x))}</div>
+        <div class="tre"><div><span>Massima</span><strong>${x.sys}</strong></div><div><span>Minima</span><strong>${x.dia}</strong></div><div><span>Battiti</span><strong>${x.freq || "–"}</strong></div></div>
+        ${n ? `<div class="nota">${ICO_AVVISO}<span>${esc(n.charAt(0).toUpperCase() + n.slice(1))}</span></div>` : ""}</div>`;
     }
   }
   $("#view").innerHTML = h;
@@ -370,7 +411,7 @@ function editMisura(id) {
   confirmaDoppio = false;
   const x = id ? misure.find((m) => m.id === id) : { date: new Date().toISOString().slice(0, 10), ora: new Date().toTimeString().slice(0, 5), sys: "", dia: "", freq: "", timing: "prima", meal: null };
   dialog(`<h2 style="margin-top:0">${id ? "Modifica" : "Nuova"} misurazione</h2>
-    <div class="row2"><div class="field"><label>Data</label><input type="date" id="e_date" value="${x.date}"></div>
+    <div class="row2 uno"><div class="field"><label>Data</label><input type="date" id="e_date" value="${x.date}"></div>
     <div class="field"><label>Ora</label><input type="time" id="e_ora" value="${x.ora}"></div></div>
     <div class="row2" style="grid-template-columns:1fr 1fr 1fr"><div class="field"><label>Massima</label><input inputmode="numeric" id="e_sys" value="${x.sys}"></div>
     <div class="field"><label>Minima</label><input inputmode="numeric" id="e_dia" value="${x.dia}"></div>
@@ -508,7 +549,7 @@ function vVerifica() {
     if (x.gia && !x.apri) {
       const m = misure.find((y) => y.id === x.gia);
       const quale = m ? `${fmtShort(m.date)} ${m.ora} · ${m.sys}/${m.dia}${m.src === "manuale" ? " (inserita a mano)" : ""}` : "";
-      const letta = x.giaTipo === "simile" ? `<br><span style="font-size:13px">Sul foglio: ${esc(x.date)} ${esc(x.ora)} · ${esc(x.sys)}/${esc(x.dia)}</span>` : "";
+      const letta = x.giaTipo === "simile" ? `<br><span style="font-size:calc(16px * var(--z))">Sul foglio: ${esc(x.date)} ${esc(x.ora)} · ${esc(x.sys)}/${esc(x.dia)}</span>` : "";
       h += `<div class="rv" style="padding:12px 14px"><div class="rvhead" style="margin:0;align-items:flex-start"><span>Riga ${x.r + 1} · già nel diario: ${quale}${letta}</span><button onclick="lettura.rows[${i}].apri=true;lettura.rows[${i}].keep=true;render()">Rivedi</button></div></div>`;
       return;
     }
@@ -622,11 +663,11 @@ function vAI() {
   $("#view").innerHTML = `<div class="card"><h2 style="margin-top:0">Risposta dell'AI</h2>
     <p class="muted" style="margin-top:0">Incolla qui la risposta dell'AI. Poi controlli ogni riga accanto alla foto, come per la lettura normale.</p>
     <button class="btn sec" id="ai_incolla">Incolla la risposta</button>
-    <div class="field"><textarea id="ai_txt" rows="10" style="width:100%;font:inherit;font-size:15px;border-radius:12px;border:1px solid var(--line);padding:10px;background:var(--bg);color:var(--ink)" placeholder="FOGLIO;3&#10;1;2/12;20:30;122;69;80;prima;cena"></textarea></div>
+    <div class="field"><textarea id="ai_txt" rows="10" style="width:100%;font:inherit;font-size:calc(19px * var(--z));border-radius:12px;border:1px solid var(--line);padding:10px;background:var(--bg);color:var(--ink)" placeholder="FOGLIO;3&#10;1;2/12;20:30;122;69;80;prima;cena"></textarea></div>
     <button class="btn" id="ai_usa">Controlla i valori</button></div>
     <div class="card"><h3>Le istruzioni per l'AI</h3><p class="muted" style="margin-top:0">Se servono di nuovo:</p>
     <button class="btn sec" onclick="navigator.clipboard.writeText(PROMPT_AI).then(()=>toast('Istruzioni copiate'),()=>{})">Copia le istruzioni</button>
-    <pre style="white-space:pre-wrap;font-size:13px;color:var(--ink2);margin:8px 0 0">${esc(PROMPT_AI)}</pre></div>`;
+    <pre style="white-space:pre-wrap;font-size:calc(16px * var(--z));color:var(--ink2);margin:8px 0 0">${esc(PROMPT_AI)}</pre></div>`;
   $("#ai_incolla").onclick = async () => { try { $("#ai_txt").value = await navigator.clipboard.readText(); } catch (e) { toast("Tieni premuto nel riquadro e scegli Incolla."); } };
   $("#ai_usa").onclick = () => aiUsa($("#ai_txt").value);
 }
@@ -681,27 +722,59 @@ function unisciAI(ai) {
 }
 
 // ================= ANALISI =================
-let periodo = 30;
+// periodo dell'analisi: "7", "30", "90" (ultimi N giorni), "tutto" oppure "date" (dal/al scelti)
+let periodo = { modo: "30", dal: null, al: null };
+const ICO_CAL = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>`;
+const ICO_FR = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path d="${d}"/></svg>`;
+// "dal 3 al 12", ma "dall'8 all'11"
+function dalAl(a, b, f) { const v = (s) => [1, 8, 11].includes(+s.slice(8, 10)); return `${v(a) ? "dall'" : "dal "}${f(a)} ${v(b) ? "all'" : "al "}${f(b)}`; }
+function fmtMese(iso) { const d = new Date(iso + "T12:00"); return `${d.getDate()} ${MESI[d.getMonth()]}`; }
+function intervallo() {
+  const primo = misure[0].date, ultimo = misure[misure.length - 1].date, p = periodo;
+  if (p.modo === "tutto") return [primo, ultimo];
+  if (p.modo === "date") return [p.dal || primo, p.al || ultimo];
+  return [addDays(ultimo, -(+p.modo - 1)), ultimo];
+}
+function scegliPeriodo(m) {
+  if (m === "date") { const [d, a] = intervallo(); periodo = { modo: "date", dal: d, al: a }; } else periodo = { modo: m, dal: null, al: null };
+  render();
+}
+function spostaPeriodo(verso) {
+  const [d, a] = intervallo(), n = Math.round((new Date(a + "T12:00") - new Date(d + "T12:00")) / 864e5) + 1;
+  periodo = { modo: "date", dal: addDays(d, verso * n), al: addDays(a, verso * n) };
+  render();
+}
+function dateScelte() {
+  let d = $("#p_dal").value, a = $("#p_al").value; if (!d || !a) return;
+  if (d > a) [d, a] = [a, d];
+  periodo = { modo: "date", dal: d, al: a }; render();
+}
 function vAnalisi() {
   if (misure.length < 2) { $("#view").innerHTML = `<div class="card empty">Servono almeno due misurazioni per l'analisi.</div>`; return; }
-  const last = misure[misure.length - 1].date;
-  const from = periodo ? new Date(new Date(last + "T12:00") - (periodo - 1) * 864e5).toISOString().slice(0, 10) : "0000";
-  const D = misure.filter((x) => x.date >= from);
+  const [dal, al] = intervallo(), p = periodo;
+  const D = misure.filter((x) => x.date >= dal && x.date <= al);
+  const NOMI = { 7: "Ultimi 7 giorni", 30: "Ultimi 30 giorni", 90: "Ultimi 3 mesi", tutto: "Tutte le misurazioni", date: "Periodo scelto da te" };
+  let h = `<div class="chips">${[["7", "Ultimi 7 giorni"], ["30", "Ultimi 30 giorni"], ["90", "Ultimi 3 mesi"], ["tutto", "Tutto"]].map(([v, l]) => `<button class="${p.modo === v ? "on" : ""}" aria-pressed="${p.modo === v}" onclick="scegliPeriodo('${v}')">${l}</button>`).join("")}
+    <button class="cal ${p.modo === "date" ? "on" : ""}" aria-pressed="${p.modo === "date"}" onclick="scegliPeriodo('date')">${ICO_CAL}Scegli le date</button></div>
+  ${p.modo === "date" ? `<div class="pdate"><div class="field" style="margin:0"><label for="p_dal">Dal</label><input type="date" id="p_dal" value="${dal}" onchange="dateScelte()"></div><div class="field" style="margin:0"><label for="p_al">Al</label><input type="date" id="p_al" value="${al}" onchange="dateScelte()"></div></div>` : ""}
+  <div class="pbar">${p.modo === "tutto" ? "" : `<button aria-label="Periodo precedente" onclick="spostaPeriodo(-1)" ${dal <= misure[0].date ? "disabled" : ""}>${ICO_FR("M15 5l-7 7 7 7")}</button>`}
+    <div class="lbl" aria-live="polite">${dalAl(dal, al, fmtMese)}${dal.slice(0, 4) !== al.slice(0, 4) || dal.slice(0, 4) !== String(new Date().getFullYear()) ? " " + al.slice(0, 4) : ""}<small>${NOMI[p.modo]}</small></div>
+    ${p.modo === "tutto" ? "" : `<button aria-label="Periodo successivo" onclick="spostaPeriodo(1)" ${al >= misure[misure.length - 1].date ? "disabled" : ""}>${ICO_FR("M9 5l7 7-7 7")}</button>`}</div>`;
+  if (!D.length) { $("#view").innerHTML = h + `<div class="card empty">Nessuna misurazione in questo periodo.</div>`; return; }
   const avg = (a) => (a.length ? Math.round(a.reduce((s, v) => s + v, 0) / a.length) : "–");
   const sys = D.map((x) => x.sys), dia = D.map((x) => x.dia), fr = D.filter((x) => x.freq).map((x) => x.freq);
   const giorni = new Set(D.map((x) => x.date)).size;
-  let h = `<div class="chips">${[[7, "7 giorni"], [30, "30 giorni"], [90, "3 mesi"], [0, "Tutto"]].map(([v, l]) => `<button class="${periodo === v ? "on" : ""}" onclick="periodo=${v};render()">${l}</button>`).join("")}</div>
-  <div class="tiles">
-    <div class="tile"><div class="k">Media massima</div><div class="n">${avg(sys)}</div><div class="s">${Math.min(...sys)}–${Math.max(...sys)} mmHg</div></div>
-    <div class="tile"><div class="k">Media minima</div><div class="n">${avg(dia)}</div><div class="s">${Math.min(...dia)}–${Math.max(...dia)} mmHg</div></div>
-    <div class="tile"><div class="k">Media battiti</div><div class="n">${avg(fr)}</div><div class="s">${fr.length ? Math.min(...fr) + "–" + Math.max(...fr) + " al min." : ""}</div></div>
-  </div>
-  <p class="muted" style="margin:-4px 2px 12px">${D.length} misurazioni in ${giorni} giorni, dal ${fmtShort(D[0].date)} al ${fmtShort(D[D.length - 1].date)}.</p>
-  ${cartaSequenze(D)}
+  const da = (a) => (a.length ? `da ${Math.min(...a)} a ${Math.max(...a)}` : "");
+  h += `<div class="card medie"><h3>Medie del periodo</h3><div class="tre">
+    <div><span>Massima</span><strong>${avg(sys)}</strong><em>${da(sys)}</em></div>
+    <div><span>Minima</span><strong>${avg(dia)}</strong><em>${da(dia)}</em></div>
+    <div><span>Battiti</span><strong>${avg(fr)}</strong><em>${da(fr)}</em></div></div></div>
+  <p class="muted" style="margin:-2px 4px 12px">${D.length} ${D.length === 1 ? "misurazione" : "misurazioni"} in ${giorni} ${giorni === 1 ? "giorno" : "giorni"}, ${dalAl(D[0].date, D[D.length - 1].date, fmtShort)}.</p>
   <div class="card"><h3>Pressione nel tempo</h3>
-    <div class="legend"><span><i style="background:var(--series-1)"></i>Massima</span><span><i style="background:var(--series-2)"></i>Minima</span><span style="margin-left:auto">tratteggio = soglie</span></div>
+    <div class="legend"><span><i style="background:var(--series-1)"></i>Massima</span><span><i style="background:var(--series-2)"></i>Minima</span><span class="nt">Le linee tratteggiate sono le soglie. Tocca il grafico per leggere i valori.</span></div>
     <div class="chart" id="ch1"></div></div>
   <div class="card"><h3>Battiti nel tempo</h3><div class="chart" id="ch2"></div></div>
+  ${cartaSequenze(D)}
   <div class="card"><h3>Cosa si nota</h3><ul class="facts">${osservazioni(D).map((t) => `<li>${t}</li>`).join("")}</ul>
     <p class="muted" style="margin:10px 0 0">Le soglie (${imp.sysAlta}/${imp.diaAlta} alta, ${imp.sysBassa}/${imp.diaBassa} bassa) si cambiano in Altro. Meglio concordarle con il medico. L'app non dà interpretazioni cliniche.</p></div>
   <div class="card"><h3>Per momento della giornata</h3>${tabGruppi(D, (x) => (x.meal ? PASTI[x.meal] : "Non indicato"), ["Colazione", "Pranzo", "Cena", "Non indicato"])}</div>
@@ -777,7 +850,7 @@ function osservazioni(D) {
 }
 function chart(el, D, series, soglie, unit) {
   if (D.length < 2) { el.innerHTML = `<p class="muted">Dati insufficienti.</p>`; return; }
-  const W = 360, H = 200, L = 30, R = 6, T = 8, B = 22;
+  const W = 360, H = 250, L = 38, R = 10, T = 10, B = 32;
   const ts = D.map((x) => new Date(x.date + "T" + x.ora).getTime());
   const t0 = Math.min(...ts), t1 = Math.max(...ts) || t0 + 1;
   const vals = D.flatMap((x) => series.map((s) => x[s.k])).concat(soglie);
@@ -785,15 +858,15 @@ function chart(el, D, series, soglie, unit) {
   const X = (t) => L + ((t - t0) / (t1 - t0 || 1)) * (W - L - R), Y = (v) => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
   let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Grafico ${series.map((x) => x.n).join(" e ")}">`;
   const step = hi - lo > 100 ? 20 : 10;
-  for (let v = lo; v <= hi; v += step) s += `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)" stroke-width="1"/><text x="${L - 6}" y="${Y(v) + 4}" font-size="11" text-anchor="end" fill="var(--ink2)">${v}</text>`;
+  for (let v = lo; v <= hi; v += step) s += `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)" stroke-width="1"/><text x="${L - 6}" y="${Y(v) + 4}" font-size="15" text-anchor="end" fill="var(--ink2)">${v}</text>`;
   for (const v of soglie) s += `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--ink2)" stroke-width="1.2" stroke-dasharray="5 4" opacity=".7"/>`;
   // etichette asse x: giorni
-  const nT = Math.min(6, new Set(D.map((x) => x.date)).size);
-  for (let i = 0; i < nT; i++) { const t = t0 + ((t1 - t0) * i) / Math.max(1, nT - 1); const d = new Date(t); s += `<text x="${X(t)}" y="${H - 6}" font-size="11" text-anchor="middle" fill="var(--ink2)">${d.getDate()}/${d.getMonth() + 1}</text>`; }
+  const nT = Math.min(5, new Set(D.map((x) => x.date)).size);
+  for (let i = 0; i < nT; i++) { const t = t0 + ((t1 - t0) * i) / Math.max(1, nT - 1); const d = new Date(t); s += `<text x="${X(t)}" y="${H - 6}" font-size="15" text-anchor="middle" fill="var(--ink2)">${d.getDate()}/${d.getMonth() + 1}</text>`; }
   for (const se of series) {
     const pts = D.map((x, i) => `${X(ts[i]).toFixed(1)},${Y(x[se.k]).toFixed(1)}`);
-    s += `<polyline points="${pts.join(" ")}" fill="none" stroke="${se.c}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
-    D.forEach((x, i) => (s += `<circle cx="${X(ts[i])}" cy="${Y(x[se.k])}" r="4" fill="${se.c}" stroke="var(--card)" stroke-width="2"/>`));
+    s += `<polyline points="${pts.join(" ")}" fill="none" stroke="${se.c}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>`;
+    D.forEach((x, i) => (s += `<circle cx="${X(ts[i])}" cy="${Y(x[se.k])}" r="4.5" fill="${se.c}" stroke="var(--card)" stroke-width="2"/>`));
   }
   s += `<line id="xh" x1="0" x2="0" y1="${T}" y2="${H - B}" stroke="var(--ink2)" stroke-width="1" style="display:none"/>`;
   s += `<rect x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}" fill="transparent"/></svg><div class="tip"></div>`;
@@ -834,9 +907,27 @@ async function svuotaProfilo() {
   if (!(await ask(`Cancellare tutte le ${misure.length} misurazioni di «${imp.nome}»? La grafia imparata resta. Non si può annullare.`, "Cancella misurazioni"))) return;
   misure = []; salvaMisure(); vai("diario");
 }
+// aspetto: vale per tutto l'app (non per profilo), salvato su questo telefono
+let aspetto = Object.assign({ testo: "grande", tema: "auto" }, load("dp.aspetto", {}));
+function applicaAspetto() {
+  const r = document.documentElement;
+  if (aspetto.tema === "auto") delete r.dataset.tema; else r.dataset.tema = aspetto.tema;
+  if (aspetto.testo === "grande") delete r.dataset.testo; else r.dataset.testo = aspetto.testo;
+  r.style.setProperty("--hh", $("header").offsetHeight + "px");
+}
+function cambiaAspetto(k, v) { aspetto[k] = v; save("dp.aspetto", aspetto); applicaAspetto(); render(); }
+addEventListener("resize", applicaAspetto);
+if (document.fonts) document.fonts.ready.then(applicaAspetto);
 function vAltro() {
-  $("#view").innerHTML = `<div class="card"><h3>Profilo attivo</h3>
-      <p style="margin:0 0 10px;font-size:19px;font-weight:650">${esc(imp.nome)}</p>
+  const op = (k, v, l, c) => `<button class="${c || ""} ${aspetto[k] === v ? "on" : ""}" aria-pressed="${aspetto[k] === v}" onclick="cambiaAspetto('${k}','${v}')">${l}</button>`;
+  $("#view").innerHTML = `<div class="card"><h3>Aspetto</h3>
+      <p class="muted" style="margin:0 0 8px">Grandezza del testo</p>
+      <div class="opz">${op("testo", "normale", "Normale", "t1")}${op("testo", "grande", "Grande", "t2")}${op("testo", "enorme", "Enorme", "t3")}</div>
+      <p class="muted" style="margin:0 0 8px">Colori</p>
+      <div class="opz" style="margin:0">${op("tema", "auto", "Automatici")}${op("tema", "chiaro", "Chiari")}${op("tema", "scuro", "Scuri")}</div>
+      <p class="muted" style="margin:10px 0 0">«Automatici» segue il telefono: chiari di giorno, scuri se il telefono è in modalità scura.</p></div>
+    <div class="card"><h3>Profilo attivo</h3>
+      <p style="margin:0 0 10px;font-size:calc(23px * var(--z));font-weight:700">${esc(imp.nome)}</p>
       <button class="btn" onclick="sceltaProfilo()">Cambia o crea profilo (${profili.length})</button>
       <button class="btn sec" onclick="svuotaProfilo()">Cancella le misurazioni di questo profilo</button>
       <button class="btn sec" onclick="eliminaProfilo()">Elimina questo profilo</button></div>
@@ -1060,7 +1151,7 @@ $("#fileBak").addEventListener("change", async (e) => {
 
 // ================= avvio =================
 if ("serviceWorker" in navigator && location.protocol === "https:" && !/claudeusercontent|claude\.ai/.test(location.host)) navigator.serviceWorker.register("sw.js").catch(() => {});
-render();
+applicaAspetto(); render();
 // qualcosa condiviso verso l'app (Android): file di dati oppure risposta dell'AI
 (async function ricevuti() {
   if (!/[?&]ricevuto=/.test(location.search)) return;
