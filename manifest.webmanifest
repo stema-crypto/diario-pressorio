@@ -6,6 +6,28 @@
  "background_color": "#f4f2ee",
  "theme_color": "#1f3b4d",
  "lang": "it",
+ "share_target": {
+  "action": "./?condividi=1",
+  "method": "POST",
+  "enctype": "multipart/form-data",
+  "params": {
+   "title": "title",
+   "text": "text",
+   "url": "url",
+   "files": [
+    {
+     "name": "file",
+     "accept": [
+      "application/json",
+      ".json",
+      "text/plain",
+      ".txt",
+      "application/octet-stream"
+     ]
+    }
+   ]
+  }
+ },
  "icons": [
   {
    "src": "icon-192.png",
