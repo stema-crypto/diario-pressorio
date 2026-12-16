@@ -30,6 +30,19 @@ sorgenti/
   test/foglio-prova.jpg  foglio di prova con valori inventati
 ```
 
+## Lettura
+
+1. Raddrizzamento con i quattro quadrati, griglia, segmentazione delle celle.
+2. Rete delle cifre (CNN) con 11 uscite: 0-9 e "non è una cifra", che scarta le suddivisioni sbagliate delle cifre attaccate.
+3. Controlli sull'intero foglio:
+   - date: niente date impossibili (31/11), sequenza attesa giorno per giorno (stesso giorno o il successivo);
+   - ora: coerente con colazione/pranzo/cena; "8:00" con la cena diventa 20:00; "20,00" e "20.00" valgono come 20:00; nello stesso giorno l'ora cresce;
+   - massima, minima, battiti: massima > minima + 5, preferenza debole per i valori abituali del foglio.
+   Quando il contesto cambia la lettura della rete, il campo resta in arancione da controllare.
+4. Grafia personale: kNN sulle cifre confermate (valide solo per la rete che le ha prodotte).
+
+Foto di prova (`node sorgenti/ocr/test.js`): 59 valori giusti su 105 a freddo; 54/77 sulle righe 11-21 dopo aver imparato dalle 1-10.
+
 ## Build
 
 ```bash
