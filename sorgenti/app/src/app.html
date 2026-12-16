@@ -101,12 +101,14 @@ ul.seq li.al b.tag{font-size:12px;color:var(--warn);font-weight:650;margin-right
 .mappa .h{font-size:12px;color:var(--ink2);text-align:center;padding-bottom:2px}
 .mappa .d{font-size:13px;color:var(--ink2);align-self:center}
 .mappa .c{background:var(--bg);border-radius:8px;padding:5px 4px;text-align:center;min-height:42px;display:flex;flex-direction:column;justify-content:center;gap:3px;border:1.5px solid transparent}
-.mappa .m{line-height:1.1}
+.mappa .m{line-height:1.1;padding:3px 2px;border-radius:6px;border:2px solid transparent}
 .mappa .m b{font-size:16px}
 .mappa .m span{display:block;font-size:11px;color:var(--ink2)}
-.mappa .fb{background:#fde2cf;border-radius:6px}
-@media (prefers-color-scheme: dark){.mappa .fb{background:#5a2f14}}
-.mappa .df{outline:1.5px dashed var(--warn);border-radius:6px}
+.mappa .fb{background:#f7c59f;color:#191919}
+.mappa .fb span{color:#4a3a2e}
+.mappa .df{border:2px dashed var(--warn)}
+.mappa .fb.df{border-color:#8a3d00}
+@media (prefers-color-scheme: dark){.mappa .fb{background:#8a4518;color:#fff}.mappa .fb span{color:#f2dccb}.mappa .fb.df{border-color:#ffd2a1}}
 .leg2{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:var(--ink2);margin-top:8px}
 .leg2 i{display:inline-block;width:14px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:4px}
 ul.facts li{margin-bottom:6px}
@@ -177,7 +179,7 @@ if (!profili) {
 let attivo = load("dp.attivo", profili[0].id);
 if (!profili.some((p) => p.id === attivo)) attivo = profili[0].id;
 const K = {};
-const IMP0 = { sysAlta: 140, diaAlta: 90, sysBassa: 90, diaBassa: 60, freqAlta: 100, freqBassa: 50 };
+const IMP0 = { sysAlta: 140, diaAlta: 90, sysBassa: 90, diaBassa: 60, freqAlta: 100, freqBassa: 50, dFreq: 15, dSys: 15, diffMin: 25 };
 let misure, imp, grafia;
 // i campioni di grafia valgono solo per la rete che li ha prodotti (n = identità della rete)
 const NET_ID = ((document.getElementById("weights") || {}).textContent || "").match(/"f2\.bias"\s*:\s*\{[^}]*"b64"\s*:\s*"([^"]+)"/)?.[1] || null;
@@ -617,7 +619,7 @@ function cartaSequenze(D) {
       mappa += `<div class="c">${v.map((x) => `<div class="m ${x.flag.includes("battiti") ? "fb" : ""} ${x.flag.includes("differenza") ? "df" : ""}" title="${esc(x.ora)}"><b>${x.freq || "–"}</b><span>${x.flag.includes("massimaBassa") ? "▼" : ""}${x.sys}/${x.dia}</span></div>`).join("")}</div>`;
     }
   }
-  mappa += `</div><div class="leg2"><span><i style="background:#fde2cf"></i>battiti sopra il solito</span><span>▼ massima sotto il solito</span><span><i style="outline:1.5px dashed var(--warn)"></i>differenza massima–minima ridotta</span></div>`;
+  mappa += `</div><div class="leg2"><span><i style="background:#f7c59f"></i>battiti sopra il solito</span><span>▼ massima sotto il solito</span><span><i style="border:2px dashed var(--warn)"></i>differenza massima–minima ridotta</span><span><i style="background:#f7c59f;border:2px dashed #8a3d00"></i>tutte e due</span></div>`;
   const nAl = A.frasi.filter((f) => f.alert).length;
   return `<div class="card"><h3>Sequenze e cambiamenti</h3>
     <p class="muted" style="margin-top:0">Ogni misurazione è confrontata con i valori abituali della stessa persona nei 7 giorni precedenti. ${nAl ? `<b>${nAl}</b> ${nAl === 1 ? "cosa da notare" : "cose da notare"}, segnate con ▲.` : ""}</p>
@@ -737,6 +739,10 @@ function vAltro() {
       <div class="row2"><div class="field"><label>Massima alta da</label><input inputmode="numeric" id="s_sysAlta" value="${imp.sysAlta}"></div><div class="field"><label>Minima alta da</label><input inputmode="numeric" id="s_diaAlta" value="${imp.diaAlta}"></div></div>
       <div class="row2"><div class="field"><label>Massima bassa fino a</label><input inputmode="numeric" id="s_sysBassa" value="${imp.sysBassa}"></div><div class="field"><label>Minima bassa fino a</label><input inputmode="numeric" id="s_diaBassa" value="${imp.diaBassa}"></div></div>
       <div class="row2"><div class="field"><label>Battiti alti da</label><input inputmode="numeric" id="s_freqAlta" value="${imp.freqAlta}"></div><div class="field"><label>Battiti bassi fino a</label><input inputmode="numeric" id="s_freqBassa" value="${imp.freqBassa}"></div></div>
+      <p class="muted" style="margin:6px 0 8px">Scostamenti per «Sequenze e cambiamenti», rispetto ai valori abituali dei 7 giorni precedenti. Di partenza 15, 15 e 25: cambiarli solo se lo indica il medico.</p>
+      <div class="row2"><div class="field"><label>Battiti sopra il solito di almeno</label><input inputmode="numeric" id="s_dFreq" value="${imp.dFreq}"></div><div class="field"><label>Massima sotto il solito di almeno</label><input inputmode="numeric" id="s_dSys" value="${imp.dSys}"></div></div>
+      <div class="field"><label>Differenza tra massima e minima ridotta fino a</label><input inputmode="numeric" id="s_diffMin" value="${imp.diffMin}"></div>
+      <button class="btn sec" onclick="scostDefault()">Rimetti i valori di partenza (15, 15, 25)</button>
       <button class="btn" onclick="salvaImp()">Salva impostazioni</button></div>
     <div class="card"><h3>Dati</h3>
       <p class="muted" style="margin-top:0">I dati sono salvati solo su questo telefono. Fai ogni tanto un backup.</p>
@@ -745,9 +751,10 @@ function vAltro() {
       <button class="btn sec" onclick="ask('Dimenticare i ${grafia.length} campioni di grafia imparati?','Azzera').then(ok=>{if(ok){grafia=[];save(K.pers,grafia);if(worker)worker.postMessage({type:'personal',personal:[]});render()}})">Azzera la grafia imparata (${grafia.length})</button></div>
     <p class="muted" style="text-align:center">Diario pressorio · modulo DP-2S v3</p>`;
 }
+function scostDefault() { $("#s_dFreq").value = IMP0.dFreq; $("#s_dSys").value = IMP0.dSys; $("#s_diffMin").value = IMP0.diffMin; }
 function salvaImp() {
   const nn = $("#s_nome").value.trim(); if (nn) { imp.nome = nn; profili.find((p) => p.id === attivo).nome = nn; save("dp.profili", profili); }
-  for (const k of ["sysAlta", "diaAlta", "sysBassa", "diaBassa", "freqAlta", "freqBassa"]) { const v = +$("#s_" + k).value; if (v > 0) imp[k] = v; }
+  for (const k of ["sysAlta", "diaAlta", "sysBassa", "diaBassa", "freqAlta", "freqBassa", "dFreq", "dSys", "diffMin"]) { const v = +$("#s_" + k).value; if (v > 0) imp[k] = v; }
   save(K.imp, imp); toast("Impostazioni salvate"); render();
 }
 function periodoDati(gg) {
@@ -828,7 +835,8 @@ function pdfBellaCopia(D) {
     if (p === nPages - 1) {
       y += 10;
       P.text(M, y, `Medie del periodo: massima ${avg(D.map((x) => x.sys))}, minima ${avg(D.map((x) => x.dia))}${fr.length ? `, frequenza ${avg(fr.map((x) => x.freq))}` : ""}.`, 10.5, true); y += 15;
-      P.text(M, y, `Soglie usate: alta da ${imp.sysAlta}/${imp.diaAlta}, bassa fino a ${imp.sysBassa}/${imp.diaBassa}, battiti fuori da ${imp.freqBassa}–${imp.freqAlta}. "Sopra/sotto il solito": rispetto ai 7 giorni precedenti.`, 8.5);
+      P.text(M, y, `Soglie usate: alta da ${imp.sysAlta}/${imp.diaAlta}, bassa fino a ${imp.sysBassa}/${imp.diaBassa}, battiti fuori da ${imp.freqBassa}–${imp.freqAlta}.`, 8.5); y += 11;
+      P.text(M, y, `"Sopra/sotto il solito", rispetto ai 7 giorni precedenti: battiti di almeno ${imp.dFreq} sopra, massima di almeno ${imp.dSys} sotto. Differenza ridotta: ${imp.diffMin} o meno.`, 8.5);
       pdfSequenze = A.frasi;
     }
     P.text(P.W - M, P.H - 24, `Pagina ${p + 1} di ${nPages + 1}`, 8, false, "right");
