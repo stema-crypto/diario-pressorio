@@ -17,7 +17,9 @@
 
   // opzioni: soglie assolute dell'utente + scostamenti dal solito
   function analizza(misure, imp, o = {}) {
-    const O = Object.assign({ giorniBase: 7, minBase: 4, dFreq: 15, dSys: 15, diffMin: 25, gapOre: 36 }, o);
+    // scostamenti: quelli impostati dall'utente (imp.dFreq, imp.dSys, imp.diffMin), altrimenti 15/15/25
+    const pos = (v, d) => (Number(v) > 0 ? Number(v) : d);
+    const O = Object.assign({ giorniBase: 7, minBase: 4, dFreq: pos(imp.dFreq, 15), dSys: pos(imp.dSys, 15), diffMin: pos(imp.diffMin, 25), gapOre: 36 }, o);
     const D = misure.slice().sort((a, b) => t(a) - t(b)).map((x) => Object.assign({}, x, { ts: t(x) }));
     // valori abituali: mediana dei 7 giorni precedenti escludendo le misure già fuori dal solito
     const normali = [];
