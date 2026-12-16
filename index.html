@@ -154,6 +154,7 @@ ul.facts li{margin-bottom:6px}
 <div id="print"></div>
 <input type="file" id="fileCam" accept="image/*" capture="environment" hidden>
 <input type="file" id="fileGal" accept="image/*" hidden>
+<input type="file" id="fileAI" accept="image/*" hidden>
 <input type="file" id="fileBak" accept="application/json,.json" hidden>
 
 <script type="text/plain" id="core-src">/* Diario pressorio – motore di lettura (browser e node).
@@ -700,7 +701,9 @@ ul.facts li{margin-bottom:6px}
       if (c.w <= 0.85 * maxH) { units.push(c); continue; }
       const prof = new Float32Array(c.w);
       for (const p of c.px) prof[(p % w) - c.x0]++;
-      const nmax = Math.min(4, Math.ceil(c.w / (0.4 * maxH)));
+      // nell'ora le cifre attaccate ("00") vanno tagliate di più: la decodifica poi riunisce i pezzi
+      const ov = kind === "ora";
+      const nmax = ov ? Math.min(6, Math.ceil(c.w / (0.25 * maxH))) : Math.min(4, Math.ceil(c.w / (0.4 * maxH)));
       // massa cumulata: un taglio deve lasciare abbastanza inchiostro da entrambe le parti
       // (evita di tagliare il trattino d'attacco dell'1 o la coda di una cifra)
       const cum = new Float32Array(c.w + 1);
@@ -721,7 +724,7 @@ ul.facts li{margin-bottom:6px}
       for (const m of cand) {
         if (cuts.length >= nmax - 1) break;
         if (m.s > 0.85) break;
-        if (cuts.every((k) => Math.abs(k - m.x) > 0.28 * maxH)) cuts.push(m.x);
+        if (cuts.every((k) => Math.abs(k - m.x) > (ov ? 0.2 : 0.28) * maxH)) cuts.push(m.x);
       }
       cuts.sort((p, q) => p - q);
       const bounds = [0, ...cuts, c.w];
@@ -1103,7 +1106,7 @@ ul.facts li{margin-bottom:6px}
       const R = { x0: Math.round(175 * S + 4), x1: Math.round(196 * S - 4), y0: Math.round(41.5 * S + 4), y1: Math.round(51.5 * S - 4) };
       const cell = crop(ink, R);
       const seg = segmentCell(cell, "foglio");
-      if (!seg.empty) { const c = decodeUnits(cell, seg.units, seg.maxH, "foglio", [1, 2, 3]); if (c[0]) foglio = { value: c[0].v, conf: c[0].conf }; }
+      if (!seg.empty) { const c = decodeUnits(cell, seg.units, seg.maxH, "foglio", [1, 2, 3]); if (c[0]) foglio = { value: c[0].v, conf: c[0].conf, cands: c.slice(0, 6).map((x) => ({ v: x.v, conf: x.conf })) }; }
     } catch (e) {}
     return { rows, foglio, warped: best.img, CW, CH, S };
   }
@@ -1334,7 +1337,7 @@ self.onmessage = (ev) => {
       if (res.error) { postMessage({ type: "error", error: res.error }); return; }
       const g = new Uint8ClampedArray(res.warped.length);
       for (let i = 0; i < g.length; i++) g[i] = res.warped[i] * 255;
-      postMessage({ type: "done", rows: res.rows, warped: g, CW: res.CW, CH: res.CH }, [g.buffer]);
+      postMessage({ type: "done", rows: res.rows, foglio: res.foglio, warped: g, CW: res.CW, CH: res.CH }, [g.buffer]);
     } catch (e) { postMessage({ type: "error", error: "Errore nella lettura: " + e.message }); }
   }
   if (m.type === "learn") {
@@ -1366,7 +1369,7 @@ function readImage(imgData) {
       setTimeout(() => {
         try { const C = getInline(); const res = C.readSheet(imgData.data, imgData.width, imgData.height); if (res.error) return reject(new Error(res.error));
           const g = new Uint8ClampedArray(res.warped.length); for (let i = 0; i < g.length; i++) g[i] = res.warped[i] * 255;
-          resolve({ rows: res.rows, warped: g, CW: res.CW, CH: res.CH }); } catch (e) { reject(e); }
+          resolve({ rows: res.rows, foglio: res.foglio, warped: g, CW: res.CW, CH: res.CH }); } catch (e) { reject(e); }
       }, 50);
     }
   });
@@ -1399,7 +1402,7 @@ document.querySelectorAll("nav button").forEach((b) => b.addEventListener("click
 function vai(v) { vista = v; document.querySelectorAll("nav button").forEach((b) => b.classList.toggle("on", b.dataset.v === v)); $("#fab").style.display = v === "diario" ? "" : "none"; render(); window.scrollTo(0, 0); }
 function render() {
   $("#hsub").textContent = (imp.nome ? imp.nome : "") + (profili.length > 1 ? "  ·  cambia profilo ▾" : "");
-  ({ diario: vDiario, scansiona: vScansiona, verifica: vVerifica, analisi: vAnalisi, altro: vAltro })[vista]();
+  ({ diario: vDiario, scansiona: vScansiona, verifica: vVerifica, analisi: vAnalisi, altro: vAltro, ai: vAI })[vista]();
 }
 
 // ================= DIARIO =================
@@ -1466,6 +1469,10 @@ function vScansiona() {
     <button class="btn sec" onclick="$('#fileGal').click()">Scegli una foto già fatta</button>
     <button class="btn sec" onclick="editMisura(null)">Scrivi una misurazione a mano</button>
   </div>
+  <div class="card"><h3>Leggi con un'AI</h3>
+    <p class="muted" style="margin-top:0">Per i fogli difficili: la foto va a un'AI che hai sul telefono (Gemini, ChatGPT…), che trascrive i numeri. Poi controlli tutto qui, come sempre. <b>Attenzione:</b> così la foto, con i dati di salute, viene inviata a quel servizio.</p>
+    <button class="btn sec" onclick="aiInizia()">Scegli la foto e inviala all'AI</button>
+    <button class="btn sec" onclick="vai('ai')">Ho già la risposta dell'AI</button></div>
   <div class="card"><h3>Modulo da stampare</h3>
     <p class="muted" style="margin-top:0">Il foglio vuoto da compilare a mano: A4, solo fronte, 21 righe. Scrivi il numero del foglio nel riquadro in alto.</p>
     <button class="btn sec" onclick="condividiModulo()">Condividi o scarica il modulo vuoto</button></div>
@@ -1491,13 +1498,26 @@ function vScansiona() {
 // ================= VERIFICA =================
 let lettura = null;
 const SOGLIA = 0.5;
-function prepVerifica(res) {
+// numero del foglio: tra le letture possibili preferisce il foglio successivo all'ultimo salvato
+// (o uno già nel diario, se si rifotografa un foglio), poi la lettura più probabile
+function scegliFoglio(f) {
+  if (!f || !f.value) return "";
+  const cands = f.cands && f.cands.length ? f.cands : [{ v: f.value, conf: f.conf }];
+  const noti = new Set(misure.map((x) => +x.foglio).filter((n) => n > 0));
+  const dopo = noti.size ? Math.max(...noti) + 1 : 1;
+  const sc = cands.map((c) => ({ v: c.v, conf: c.conf, s: c.conf * (c.v === dopo ? 5 : noti.has(c.v) ? 3 : 1) }));
+  const tot = sc.reduce((a, c) => a + c.s, 0) || 1;
+  sc.sort((a, b) => b.s - a.s);
+  return sc[0].s / tot > 0.3 && sc[0].conf > 0.05 ? String(sc[0].v) : "";
+}
+function prepVerifica(res, ai) {
+  if (!res) res = { rows: [], foglio: null, warped: [], CW: 1, CH: 1, vuota: true };
   const canvas = document.createElement("canvas"); canvas.width = res.CW; canvas.height = res.CH;
   const ctx = canvas.getContext("2d"); const im = ctx.createImageData(res.CW, res.CH);
   for (let i = 0; i < res.warped.length; i++) { const v = res.warped[i]; im.data[4 * i] = im.data[4 * i + 1] = im.data[4 * i + 2] = v; im.data[4 * i + 3] = 255; }
   ctx.putImageData(im, 0, 0);
-  lettura = {
-    canvas, foglio: res.foglio && res.foglio.value && res.foglio.conf > 0.3 ? String(res.foglio.value) : "", foglioLetto: !!(res.foglio && res.foglio.value),
+  lettura = { noLearn: !!res.vuota,
+    canvas, foglio: scegliFoglio(res.foglio), foglioLetto: !!(res.foglio && res.foglio.value),
     rows: res.rows.map((r) => ({
       r: r.row - 1, keep: true,
       date: r.date.value || "", dateConf: r.date.conf, ditto: !!r.date.ditto,
@@ -1507,6 +1527,7 @@ function prepVerifica(res) {
       rects: { date: r.date.rect, ora: r.ora.rect, sys: r.sys.rect, dia: r.dia.rect, freq: r.freq.rect, box: r.boxRect }, orig: null,
     })),
   };
+  if (ai) unisciAI(ai);
   lettura.rows.forEach((x) => (x.orig = { date: x.date, ora: x.ora, sys: x.sys, dia: x.dia, freq: x.freq }));
   segnaGiaSalvate();
   vai("verifica");
@@ -1616,7 +1637,7 @@ async function salvaLettura() {
   if (bad.length) { toast(`Controlla le righe ${bad.join(", ")}: manca un valore o non è valido. Oppure escludile.`); return; }
   // impara la grafia dai valori confermati
   $("#ov").dataset.lock = "1"; dialog(`<div class="spinner"></div><p style="text-align:center;margin:0">Salvo e imparo la grafia…</p>`);
-  const samples = await learnRows(ok.map(({ x, m }) => ({ r: x.r, vals: { date: x.ditto ? null : x.date.replace(/\s/g, ""), ditto: x.ditto, ora: m.ora.replace(/^0/, ""), sys: String(m.sys), dia: String(m.dia), freq: m.freq ? String(m.freq) : null } })));
+  const samples = lettura.noLearn ? [] : await learnRows(ok.map(({ x, m }) => ({ r: x.r, vals: { date: x.ditto ? null : x.date.replace(/\s/g, ""), ditto: x.ditto, ora: m.ora.replace(/^0/, ""), sys: String(m.sys), dia: String(m.dia), freq: m.freq ? String(m.freq) : null } })));
   grafia = grafia.concat(samples).slice(-3000); save(K.pers, grafia);
   if (worker) worker.postMessage({ type: "personal", personal: grafia }); else if (inline) inline.setPersonal(grafia);
   let nuovi = 0, sost = 0;
@@ -1629,6 +1650,102 @@ async function salvaLettura() {
   salvaMisure(); lettura = null; delete $("#ov").dataset.lock; closeDialog();
   toast(`Salvate ${nuovi} misurazioni${sost ? `, ${sost} aggiornate` : ""}. Grafia: +${samples.length} campioni.`);
   vai("diario");
+}
+
+// ================= LETTURA CON UN'AI =================
+const PROMPT_AI = `Questa è la foto di un modulo "Diario pressorio" compilato a mano. Trascrivi esattamente quello che è scritto, senza interpretare e senza commenti.
+Rispondi SOLO con righe di testo in questo formato, separate da punto e virgola:
+FOGLIO;numero scritto nel riquadro "Foglio n." (vuoto se manca)
+poi una riga per ogni riga compilata della tabella, dall'alto in basso:
+riga;giorno/mese;ora;massima;minima;battiti;prima o dopo;colazione o pranzo o cena
+- riga: il numero della riga della tabella, da 1 a 21 (contando anche quelle vuote)
+- ora nel formato hh:mm (20,30 diventa 20:30)
+- se la data è indicata con le virgolette (〃) ripeti la data della riga sopra
+- per le caselle barrate scrivi la parola, se nessuna è barrata lascia vuoto
+- se un valore è illeggibile lascia il campo vuoto
+Esempio: 3;14/11;9:30;111;59;70;dopo;colazione`;
+let aiFoto = null;
+async function aiInizia() {
+  try { await navigator.clipboard.writeText(PROMPT_AI); } catch (e) {}
+  $("#fileAI").click();
+}
+$("#fileAI").addEventListener("change", async (e) => {
+  const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+  aiFoto = f;
+  try { const c = await caches.open("dp-ai"); await c.put("./foto-ai", new Response(f, { headers: { "content-type": f.type || "image/jpeg" } })); } catch (err) {}
+  dialog(`<h2 style="margin-top:0">Invia la foto all'AI</h2>
+    <p>Le istruzioni per l'AI sono già copiate. Tocca <b>Invia</b>, scegli Gemini o ChatGPT e, se il messaggio è vuoto, <b>incolla</b> le istruzioni prima di inviare.</p>
+    <p class="muted">Quando l'AI risponde: su Android tocca Condividi sulla risposta e scegli Diario pressorio. Altrimenti copia la risposta e torna qui.</p>
+    <button class="btn" id="ai_share">Invia</button><button class="btn sec" id="ai_copia">Copia di nuovo le istruzioni</button><button class="btn sec" onclick="closeDialog()">Annulla</button>`);
+  $("#ai_copia").onclick = async () => { try { await navigator.clipboard.writeText(PROMPT_AI); toast("Istruzioni copiate"); } catch (err) { toast("Copia non riuscita: usa il testo nella pagina successiva."); } };
+  $("#ai_share").onclick = async () => {
+    try {
+      if (navigator.canShare && navigator.canShare({ files: [f] })) await navigator.share({ files: [f], text: PROMPT_AI });
+      else toast("Il telefono non permette di condividere da qui: apri l'app dell'AI, allega la foto e incolla le istruzioni.");
+    } catch (err) {}
+    closeDialog(); vai("ai");
+  };
+});
+function vAI() {
+  $("#view").innerHTML = `<div class="card"><h2 style="margin-top:0">Risposta dell'AI</h2>
+    <p class="muted" style="margin-top:0">Incolla qui la risposta dell'AI. Poi controlli ogni riga accanto alla foto, come per la lettura normale.</p>
+    <button class="btn sec" id="ai_incolla">Incolla la risposta</button>
+    <div class="field"><textarea id="ai_txt" rows="10" style="width:100%;font:inherit;font-size:15px;border-radius:12px;border:1px solid var(--line);padding:10px;background:var(--bg);color:var(--ink)" placeholder="FOGLIO;3&#10;1;2/12;20:30;122;69;80;prima;cena"></textarea></div>
+    <button class="btn" id="ai_usa">Controlla i valori</button></div>
+    <div class="card"><h3>Le istruzioni per l'AI</h3><p class="muted" style="margin-top:0">Se servono di nuovo:</p>
+    <button class="btn sec" onclick="navigator.clipboard.writeText(PROMPT_AI).then(()=>toast('Istruzioni copiate'),()=>{})">Copia le istruzioni</button>
+    <pre style="white-space:pre-wrap;font-size:13px;color:var(--ink2);margin:8px 0 0">${esc(PROMPT_AI)}</pre></div>`;
+  $("#ai_incolla").onclick = async () => { try { $("#ai_txt").value = await navigator.clipboard.readText(); } catch (e) { toast("Tieni premuto nel riquadro e scegli Incolla."); } };
+  $("#ai_usa").onclick = () => aiUsa($("#ai_txt").value);
+}
+// legge la risposta: FOGLIO;n e righe "riga;g/m;hh:mm;massima;minima;battiti;prima|dopo;pasto"
+function parseAI(t) {
+  const out = { foglio: "", rows: [] }, viste = new Set();
+  for (let l of String(t || "").split(/\r?\n/)) {
+    l = l.replace(/[`*|]/g, " ").trim(); if (!l.includes(";")) continue;
+    const c = l.split(";").map((x) => x.trim());
+    if (/^foglio/i.test(c[0])) { out.foglio = (c[1] || "").replace(/\D/g, ""); continue; }
+    const r = parseInt(c[0], 10); if (!(r >= 1 && r <= 21) || viste.has(r)) continue; viste.add(r);
+    const num = (v) => { const n = parseInt(String(v || "").replace(/\D/g, ""), 10); return n > 0 ? String(n) : ""; };
+    const tim = (c[6] || "").toLowerCase(), pa = (c[7] || "").toLowerCase();
+    out.rows.push({ r: r - 1, date: c[1] ? normGM(c[1]) : "", ora: c[2] ? fmtOraInput(c[2]) : "", sys: num(c[3]), dia: num(c[4]), freq: num(c[5]),
+      timing: /prima/.test(tim) ? "prima" : /dopo/.test(tim) ? "dopo" : null, meal: Object.keys(PASTI).find((k) => pa.includes(k)) || null });
+  }
+  return out;
+}
+async function aiUsa(testo) {
+  const ai = parseAI(testo);
+  if (!ai.rows.length) return toast("Non trovo righe nella risposta: deve avere il formato delle istruzioni.");
+  let res = null, f = aiFoto;
+  if (!f) { try { const c = await caches.open("dp-ai"); const r = await c.match("./foto-ai"); if (r) f = await r.blob(); } catch (e) {} }
+  if (f) {
+    $("#ov").dataset.lock = "1";
+    dialog(`<div class="spinner"></div><p style="text-align:center;margin:0">Preparo il confronto con la foto…</p>`);
+    try { res = await readImage(await fileToImageData(f)); } catch (e) { res = null; }
+    delete $("#ov").dataset.lock; closeDialog();
+  }
+  aiFoto = null; try { await caches.delete("dp-ai"); } catch (e) {}
+  prepVerifica(res, ai);
+  if (!res) toast("Non vedo la foto: controlla i valori con il foglio davanti.");
+}
+// risposta dell'AI dentro la lettura: dove AI e lettura del telefono coincidono il valore è sicuro, altrimenti va controllato
+function unisciAI(ai) {
+  if (ai.foglio) lettura.foglio = ai.foglio;
+  const norm = (k, v) => (v == null || v === "" ? "" : k === "date" ? normGM(v) : k === "ora" ? normOra(v) || String(v) : String(+v));
+  for (const a of ai.rows) {
+    let x = lettura.rows.find((y) => y.r === a.r);
+    if (!x) { x = { r: a.r, keep: true, date: "", ora: "", sys: "", dia: "", freq: "", timing: null, meal: null, rects: {}, ditto: false }; ["date", "ora", "sys", "dia", "freq", "timing", "meal"].forEach((k) => (x[k + "Conf"] = 0)); lettura.rows.push(x); }
+    const vuota = !lettura.noLearn && !(x.sys || x.dia || x.freq);
+    for (const k of ["date", "ora", "sys", "dia", "freq"]) {
+      if (!a[k]) continue;
+      const same = norm(k, a[k]) === norm(k, x[k]);
+      x[k] = a[k]; x[k + "Conf"] = same ? 1 : lettura.noLearn ? 0.45 : 0.4;
+    }
+    if (a.date) x.ditto = false;
+    for (const k of ["timing", "meal"]) if (a[k]) { x[k + "Conf"] = a[k] === x[k] ? 1 : 0.4; x[k] = a[k]; }
+    if (vuota) ["date", "ora", "sys", "dia", "freq"].forEach((k) => (x[k + "Conf"] = Math.min(x[k + "Conf"], 0.4)));
+  }
+  lettura.rows.sort((p, q) => p.r - q.r);
 }
 
 // ================= ANALISI =================
@@ -1811,9 +1928,10 @@ function vAltro() {
       <button class="btn sec" onclick="scostDefault()">Rimetti i valori di partenza (15, 15, 25)</button>
       <button class="btn" onclick="salvaImp()">Salva impostazioni</button></div>
     <div class="card"><h3>Dati</h3>
-      <p class="muted" style="margin-top:0">I dati sono salvati solo su questo telefono. Fai ogni tanto un backup.</p>
-      <button class="btn sec" onclick="backup()">Salva un backup</button>
-      <button class="btn sec" onclick="$('#fileBak').click()">Ripristina da backup</button>
+      <p class="muted" style="margin-top:0">I dati sono salvati solo su questo telefono. Per averli anche su un altro telefono, inviali (WhatsApp, mail…) e aprili là con l'app. Il file serve anche come backup.</p>
+      <button class="btn sec" onclick="inviaDati()">Invia i dati a un altro telefono</button>
+      <button class="btn sec" onclick="$('#fileBak').click()">Apri dati ricevuti o un backup</button>
+      <p class="muted" style="margin:4px 0 8px">Su Android, dal file ricevuto su WhatsApp: Condividi → Diario pressorio. Su iPhone: salva il file in File, poi «Apri dati ricevuti».</p>
       <button class="btn sec" onclick="ask('Dimenticare i ${grafia.length} campioni di grafia imparati?','Azzera').then(ok=>{if(ok){grafia=[];save(K.pers,grafia);if(worker)worker.postMessage({type:'personal',personal:[]});render()}})">Azzera la grafia imparata (${grafia.length})</button></div>
     <p class="muted" style="text-align:center">Diario pressorio · modulo DP-2S v3</p>`;
 }
@@ -1954,19 +2072,78 @@ function esportaCSV() {
   const csv = "Data;Ora;Massima;Minima;Frequenza;Prima/Dopo;Pasto\n" + D.map((x) => [x.date.split("-").reverse().join("/"), x.ora, x.sys, x.dia, x.freq || "", x.timing || "", x.meal || ""].join(";")).join("\n");
   download("diario-pressorio.csv", "﻿" + csv, "text/csv");
 }
+function fileDati() {
+  const nome = `Diario pressorio - ${(imp.nome || "profilo").replace(/[^\w ]+/g, "")} - ${new Date().toISOString().slice(0, 10)}.json`;
+  return new File([JSON.stringify({ v: 1, app: "diario-pressorio", nome: imp.nome, misure, imp, grafia })], nome, { type: "application/json" });
+}
+async function inviaDati() {
+  if (!misure.length) return toast("Non ci sono ancora misurazioni da inviare.");
+  const f = fileDati();
+  try { if (navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share({ files: [f], title: "Dati del diario pressorio" }); return; } }
+  catch (e) { if (e && e.name === "AbortError") return; }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(f); a.download = f.name; document.body.appendChild(a); a.click(); a.remove();
+  toast("File salvato nei download: invialo come allegato.");
+}
+// dati ricevuti: si uniscono a un profilo (stesso nome, o quello scelto) senza doppioni, oppure in un profilo nuovo
+async function importaDati(j) {
+  if (!j || !Array.isArray(j.misure)) return toast("Questo file non contiene dati del diario.");
+  const nome = (j.nome || (j.imp && j.imp.nome) || "").trim();
+  const omonimo = nome && profili.find((p) => p.nome.toLowerCase() === nome.toLowerCase());
+  const dove = await new Promise((res) => {
+    dialog(`<h2 style="margin-top:0">Dati ricevuti</h2><p>${j.misure.length} misurazioni${nome ? ` di «${esc(nome)}»` : ""}.</p>
+      <p class="muted">Le misure già presenti non vengono duplicate: si aggiungono solo quelle nuove.</p>
+      ${omonimo ? `<button class="btn" id="im_om">Aggiungi a «${esc(omonimo.nome)}»</button>` : `<button class="btn" id="im_new">Crea il profilo «${esc(nome || "Nuovo profilo")}»</button>`}
+      ${!omonimo || omonimo.id !== attivo ? `<button class="btn sec" id="im_att">Aggiungi a «${esc(imp.nome)}»</button>` : ""}
+      <button class="btn sec" id="im_sost">Sostituisci i dati di «${esc((omonimo || { nome: imp.nome }).nome)}»</button>
+      <button class="btn sec" id="im_no">Annulla</button>`);
+    const on = (id, v) => { const b = $("#" + id); if (b) b.onclick = () => { closeDialog(); res(v); }; };
+    on("im_om", "om"); on("im_new", "new"); on("im_att", "att"); on("im_sost", "sost"); on("im_no", null);
+  });
+  if (!dove) return;
+  if (dove === "new") { const id = "p" + Date.now().toString(36); profili.push({ id, nome: nome || "Nuovo profilo" }); save("dp.profili", profili); caricaProfilo(id); if (j.imp) { imp = Object.assign(imp, j.imp, { nome: imp.nome }); save(K.imp, imp); } }
+  else if (dove === "om" || (dove === "sost" && omonimo)) caricaProfilo(omonimo.id);
+  if (dove === "sost") {
+    if (!(await ask(`Sostituire tutte le ${misure.length} misurazioni di «${imp.nome}» con le ${j.misure.length} ricevute?`, "Sostituisci"))) return;
+    misure = [];
+  }
+  let nuove = 0, agg = 0;
+  for (const m of j.misure) {
+    if (!m || !m.date || !m.ora || !m.sys || !m.dia) continue;
+    const i = misure.findIndex((y) => y.id === m.id);
+    if (i >= 0) { if (JSON.stringify(misure[i]) !== JSON.stringify(m)) { misure[i] = m; agg++; } continue; }
+    if (trovaSimile(m.date, m.ora, m.meal, m.sys, m.dia, new Set())) continue;
+    misure.push(m); nuove++;
+  }
+  salvaMisure();
+  if (Array.isArray(j.grafia)) { const ids = new Set(grafia.map((x) => JSON.stringify(x.e.slice(0, 4)) + x.d)); grafia = grafia.concat(grafiaValida(j.grafia).filter((x) => !ids.has(JSON.stringify(x.e.slice(0, 4)) + x.d))).slice(-3000); save(K.pers, grafia); if (worker) worker.postMessage({ type: "personal", personal: grafia }); }
+  toast(`«${imp.nome}»: ${nuove} misurazioni aggiunte${agg ? `, ${agg} aggiornate` : ""}.`); vai("diario");
+}
 function backup() { download(`diario-pressorio-${(imp.nome || "profilo").replace(/[^\w]+/g, "-")}-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify({ v: 1, misure, imp, grafia }), "application/json"); }
 $("#fileBak").addEventListener("change", async (e) => {
   const f = e.target.files[0]; e.target.value = ""; if (!f) return;
-  try { const j = JSON.parse(await f.text()); if (!Array.isArray(j.misure)) throw 0;
-    if (!(await ask(`Ripristinare ${j.misure.length} misurazioni nel profilo «${imp.nome}»? Quelle attuali di questo profilo verranno sostituite.`, "Ripristina"))) return;
-    misure = j.misure; salvaMisure(); if (j.imp) { const nome = imp.nome; imp = Object.assign(imp, j.imp, { nome }); save(K.imp, imp); } if (j.grafia) { grafia = grafiaValida(j.grafia); save(K.pers, grafia); if (worker) worker.postMessage({ type: "personal", personal: grafia }); }
-    toast("Backup ripristinato"); vai("diario");
-  } catch (err) { toast("File di backup non valido."); }
+  let j = null; try { j = JSON.parse(await f.text()); } catch (err) {}
+  if (!j || !Array.isArray(j.misure)) return toast("File non valido: deve essere un file di dati del diario.");
+  importaDati(j);
 });
 
 // ================= avvio =================
 if ("serviceWorker" in navigator && location.protocol === "https:" && !/claudeusercontent|claude\.ai/.test(location.host)) navigator.serviceWorker.register("sw.js").catch(() => {});
 render();
+// qualcosa condiviso verso l'app (Android): file di dati oppure risposta dell'AI
+(async function ricevuti() {
+  if (!/[?&]ricevuto=/.test(location.search)) return;
+  history.replaceState(null, "", location.pathname);
+  let testo = "", file = null;
+  try {
+    const c = await caches.open("dp-ricevuti");
+    const t = await c.match("./ricevuto-testo"); if (t) testo = await t.text();
+    const f = await c.match("./ricevuto-file"); if (f) file = await f.text();
+    await caches.delete("dp-ricevuti");
+  } catch (e) {}
+  if (file) { let j = null; try { j = JSON.parse(file); } catch (e) {} if (j && Array.isArray(j.misure)) return importaDati(j); testo = (testo ? testo + "\n" : "") + file; }
+  if (testo.includes(";")) { vai("ai"); $("#ai_txt").value = testo; return aiUsa(testo); }
+  if (testo) toast("Non so cosa fare con il testo ricevuto.");
+})();
 </script>
 </body>
 </html>

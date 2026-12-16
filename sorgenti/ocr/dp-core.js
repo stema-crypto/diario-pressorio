@@ -542,7 +542,9 @@
       if (c.w <= 0.85 * maxH) { units.push(c); continue; }
       const prof = new Float32Array(c.w);
       for (const p of c.px) prof[(p % w) - c.x0]++;
-      const nmax = Math.min(4, Math.ceil(c.w / (0.4 * maxH)));
+      // nell'ora le cifre attaccate ("00") vanno tagliate di più: la decodifica poi riunisce i pezzi
+      const ov = kind === "ora";
+      const nmax = ov ? Math.min(6, Math.ceil(c.w / (0.25 * maxH))) : Math.min(4, Math.ceil(c.w / (0.4 * maxH)));
       // massa cumulata: un taglio deve lasciare abbastanza inchiostro da entrambe le parti
       // (evita di tagliare il trattino d'attacco dell'1 o la coda di una cifra)
       const cum = new Float32Array(c.w + 1);
@@ -563,7 +565,7 @@
       for (const m of cand) {
         if (cuts.length >= nmax - 1) break;
         if (m.s > 0.85) break;
-        if (cuts.every((k) => Math.abs(k - m.x) > 0.28 * maxH)) cuts.push(m.x);
+        if (cuts.every((k) => Math.abs(k - m.x) > (ov ? 0.2 : 0.28) * maxH)) cuts.push(m.x);
       }
       cuts.sort((p, q) => p - q);
       const bounds = [0, ...cuts, c.w];
@@ -945,7 +947,7 @@
       const R = { x0: Math.round(175 * S + 4), x1: Math.round(196 * S - 4), y0: Math.round(41.5 * S + 4), y1: Math.round(51.5 * S - 4) };
       const cell = crop(ink, R);
       const seg = segmentCell(cell, "foglio");
-      if (!seg.empty) { const c = decodeUnits(cell, seg.units, seg.maxH, "foglio", [1, 2, 3]); if (c[0]) foglio = { value: c[0].v, conf: c[0].conf }; }
+      if (!seg.empty) { const c = decodeUnits(cell, seg.units, seg.maxH, "foglio", [1, 2, 3]); if (c[0]) foglio = { value: c[0].v, conf: c[0].conf, cands: c.slice(0, 6).map((x) => ({ v: x.v, conf: x.conf })) }; }
     } catch (e) {}
     return { rows, foglio, warped: best.img, CW, CH, S };
   }

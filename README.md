@@ -59,7 +59,7 @@ python3 sorgenti/app/build.py
 
 ```bash
 cd sorgenti/app
-python3 e2e.py && python3 e2e2.py && python3 dup_test.py && python3 pdf_test.py && python3 mod_test.py && python3 print_test.py && python3 scost_test.py
+python3 e2e.py && python3 e2e2.py && python3 dup_test.py && python3 pdf_test.py && python3 mod_test.py && python3 print_test.py && python3 scost_test.py && python3 ai_test.py
 cd ../ocr && node test.js && node personal_test.js
 ```
 

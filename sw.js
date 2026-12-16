@@ -1,4 +1,5 @@
-const C='dp-v10';const F=['./','index.html','manifest.webmanifest','icon-192.png','icon-512.png'];
+const C='dp-v11';const F=['./','index.html','manifest.webmanifest','icon-192.png','icon-512.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(F)));self.skipWaiting();});
-self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==C).map(x=>caches.delete(x)))));self.clients.claim();});
-self.addEventListener('fetch',e=>{if(e.request.method!=='GET')return;e.respondWith(fetch(e.request.url,{cache:'no-cache'}).then(r=>{const cp=r.clone();caches.open(C).then(c=>c.put(e.request,cp));return r;}).catch(()=>caches.match(e.request)));});
+self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==C&&x.startsWith('dp-v')).map(x=>caches.delete(x)))));self.clients.claim();});
+self.addEventListener('fetch',e=>{if(e.request.method==='POST'&&new URL(e.request.url).searchParams.has('condividi')){e.respondWith((async()=>{try{const d=await e.request.formData();const c=await caches.open('dp-ricevuti');const t=[d.get('title'),d.get('text'),d.get('url')].filter(Boolean).join('
+');if(t)await c.put('./ricevuto-testo',new Response(t));const f=d.get('file');if(f&&f.size)await c.put('./ricevuto-file',new Response(f));}catch(x){}return Response.redirect('./?ricevuto=1',303);})());return;}if(e.request.method!=='GET')return;e.respondWith(fetch(e.request.url,{cache:'no-cache'}).then(r=>{const cp=r.clone();caches.open(C).then(c=>c.put(e.request,cp));return r;}).catch(()=>caches.match(e.request)));});
