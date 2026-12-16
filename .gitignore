@@ -13,3 +13,4 @@ sorgenti/ocr/net.pt
 sorgenti/ocr/personal.json
 sorgenti/ocr/debug_warp.png
 sorgenti/app/*.pdf
+sorgenti/app/shot_*.png
